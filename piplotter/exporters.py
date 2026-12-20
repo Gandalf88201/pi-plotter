@@ -228,8 +228,10 @@ def plotly_html(df, spec, overlay_data=None, extra_data=None):
     elif kind in ('heatmap', 'contour', 'corr'):
         if kind == 'corr':
             cols = plotting.corr_columns(df, ycols)
-            fig.add_trace(go.Heatmap(z=plotting.corr_matrix(df[cols]), x=cols, y=cols, colorscale='RdBu',
-                                     zmin=-1, zmax=1, reversescale=True))
+            method = plotting.corr_method(spec)
+            fig.add_trace(go.Heatmap(z=plotting.corr_matrix(df[cols], method), x=cols, y=cols, colorscale='RdBu',
+                                     zmin=-1, zmax=1, reversescale=True,
+                                     colorbar={'title': plotting.CORR_METHODS[method]}))
         else:
             grid = plotting._grid_from_xyz(d)
             if grid is None:

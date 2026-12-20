@@ -141,7 +141,9 @@ KINDS = {
               'properties': {'batch': _TEXT, 'params': _NOBJ, 'main': _NOBJ, 'spec': _NOBJ, 'lang': _TEXT,
                              'files': {'type': 'array', 'items': {'type': 'object', 'properties': {
                                  'source': SOURCE, 'name': _TEXT, 'x': _NTEXT,
-                                 'y': {'type': 'array', 'items': _TEXT}, 'yerr': _NTEXT}}}}},
+                                 'y': {'type': 'array', 'items': _TEXT}, 'yerr': _NTEXT,
+                                 # columns of this file the user approved for those of the figure {asked: used}
+                                 'columns': {'type': 'object', 'additionalProperties': _TEXT}}}}}},
     'analysis': {'key': 'analysis', 'present': _present('analysis'), 'make': _make_analysis, 'step': _step_analysis,
                  'parents': lambda s: [s['parent']],
                  'required': ['analysis', 'parent'],

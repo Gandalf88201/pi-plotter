@@ -501,6 +501,15 @@
     },
     "step_where": {
      "type": "string"
+    },
+    "corr_method": {
+     "type": "string",
+     "enum": [
+      "pearson",
+      "spearman",
+      "kendall"
+     ],
+     "description": "coefficient of a correlation matrix"
     }
    }
   },
@@ -972,6 +981,12 @@
          "string",
          "null"
         ]
+       },
+       "columns": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string"
+        }
        }
       }
      }

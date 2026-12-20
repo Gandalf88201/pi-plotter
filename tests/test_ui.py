@@ -190,9 +190,14 @@ class TestPage(unittest.TestCase):
         self.kind('scatter')
         self.page.select_option('#anSelect', 'fit_curve')
         self.page.select_option('#anMain [data-param="model"] select', 'exp_decay')
+        # A.csv draws Frame and angle, not time and signal: taking its columns by position is shown and must be
+        # accepted before the batch runs (validation plan B1).
+        asked = []
+        self.page.once('dialog', lambda d: (asked.append(d.message), d.accept()))
         self.page.locator('#anMain button', has_text='Run on all 3 files').click()
         self.page.wait_for_selector('#anResults table', timeout=60000)
         self.drawn()
+        self.assertTrue(asked and 'A.csv' in asked[0] and '“angle”' in asked[0])
         tables = self.page.locator('#anResults table')
         files = tables.first.locator('tbody tr td:nth-child(2)').all_inner_texts()
         self.assertEqual(files[:2], ['D1.csv', 'D2.csv'])                       # one row per file that fits

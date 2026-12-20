@@ -65,7 +65,7 @@ const KIND_OPTS = {
   regression: ['fit', 'fit_degree'], polar: ['polar_degrees'], bar: ['stacked', 'bar_width', 'agg', 'capsize'],
   barh: ['stacked', 'bar_width', 'agg', 'capsize'], box: ['show_fliers'], pie: ['agg'], hist: ['bins', 'density', 'stacked'],
   kde: ['fill'], heatmap: ['annotate', 'agg', 'colorbar', 'vmin', 'vmax'], contour: ['levels', 'contour_lines', 'colorbar', 'vmin', 'vmax'],
-  hexbin: ['gridsize', 'colorbar'], hist2d: ['bins', 'density', 'colorbar'],
+  corr: ['corr_method'], hexbin: ['gridsize', 'colorbar'], hist2d: ['bins', 'density', 'colorbar'],
   surface3d: ['wireframe', 'elev', 'azim', 'colorbar', 'vmin', 'vmax'], scatter3d: ['connect', 'elev', 'azim'], waterfall: ['elev', 'azim'],
 };
 const OPT_DEF = {
@@ -78,6 +78,7 @@ const OPT_DEF = {
   agg: { type: 'select', options: ['mean', 'median', 'sum', 'count', 'max', 'min'], prefix: 'agg.' }, show_fliers: { type: 'check' },
   elev: { type: 'number', min: -90, max: 90, step: 5 }, azim: { type: 'number', min: -180, max: 180, step: 5 },
   wireframe: { type: 'check' }, connect: { type: 'check' },
+  corr_method: { type: 'select', options: ['pearson', 'spearman', 'kendall'], prefix: 'corr.' },
 };
 const UNIT_MM = { mm: 1, cm: 10, in: 25.4 };
 const KIND_GROUPS = ['xy', 'cat', 'dist', 'map', 'multi', '3d'];

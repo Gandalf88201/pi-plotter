@@ -49,3 +49,9 @@ table) with every edit kept as a replayable list of operations; analyses suggest
 5. ~~Matrices (9)~~ and ~~a console (10)~~ done: every gap of the table above is closed. ~~Autosave~~ and ~~events between the parts of the page~~ done; the "Next" items of every row done too (0.2.4).
 6. Asked by the user on 2026-10-19: ~~clearing the cache (start from zero)~~ done (`service/cache.py`); ~~the profile line kept on the 3D figure~~ done (layers with `z`, `plotting._draw_overlays3d`, `front` lines in `web/view3d.js`); ~~a point picker (arrow or × sight) on every figure, with labels that do not cover what it reads~~ done (the reader of values in `web/figure.js`).
 7. Asked by the user on 2026-10-22 (a gas-phase IR spectrum, 150 000 points): ~~rotational lines grouped into bands~~ done (`ir_assign.rotational_lines`, `envelope`); ~~spikes and saturated bands~~ done; ~~label budget, upright labels, labels left out instead of long leader lines~~ done (`text_max` / `text_rank` / `text_vertical` of a layer, `plotting._place_labels`); ~~arPLS / AsLS on long signals~~ done (`baselines._thinned`). Next, if asked: assignments of small gas molecules from their own band lists (the table is for condensed-phase groups), and P/R branch pairs joined into one band.
+8. The enhancement and validation plan of 2026-12-20 (an outside review of 0.2.12): ~~the 0.2.13 corrections C1–C6,
+   B1, T1–T2~~ done, ~~B3 old projects compared value by value~~ done (`tools/golden_projects.py`), ~~B2 every peak of a
+   batch~~ done as a table (peaks are not yet matched across files). Next, in the plan's order and when asked: model
+   comparison and fit diagnostics (F1, 0.3.0), an editable sequence of operations (W1), peaks followed across a series
+   with Voigt shapes (F2), periodic angles and populations for MD (M1–M2), the advisor checking assumptions (Q1), linked
+   selections (W2) and reports (W3). Platform checks (clean macOS, Windows, Linux installs) remain to be run.

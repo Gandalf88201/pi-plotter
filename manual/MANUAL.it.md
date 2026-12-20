@@ -303,7 +303,7 @@ Obiettivo: adattare un decadimento alla concentrazione di un reagente e ottenere
 
 ![Il modulo del Fit di curve](img/fit_form.png "Il modulo del Fit di curve: dati, X, Y, colonna di errore usata come pesi, modello, valori iniziali, limiti, banda d’errore e intervallo del fit.")
 
-3. Imposta **Errore Y (pesi, facoltativo)** su **Std. dev. (mM)**: i punti con errore maggiore contano di meno.
+3. Imposta **Errore Y (pesi, facoltativo)** su **Std. dev. (mM)**: i punti con errore maggiore contano di meno. **Significato dell’errore Y** dice che cos’è σ: *incertezza nota di ogni punto (σ assoluto)* — gli errori dei parametri seguono σ (σ dieci volte più grande, errori dieci volte più grandi); *solo pesi relativi* — σ pesa solo i punti tra loro e gli errori sono scalati sulla dispersione dei residui (√χ²_red); *nessun peso* — la colonna non è usata, e nessun punto è escluso per un σ mancante o nullo. Con i pesi, i punti con σ mancante, nullo o negativo sono esclusi dal fit e contati nel risultato.
 4. Scegli il **Modello**: esponenziale (anche doppio e stretched/KWW), potenza, gaussiana, lorentziana, Voigt, logistica, Hill, Michaelis–Menten, Arrhenius, seno, polinomi — oppure scrivi **la tua formula** in x, per esempio `a*exp(-x/tau) + c`. Qui: `y = A·exp(−x/τ) + C`.
 5. Facoltativo: dai **Valori iniziali** (`tau=10, c=0`) e **Limiti** (`a=0..inf, tau=1..100`) se il fit non converge; scegli la **Banda d’errore della curva** (confidenza 95 % della curva, predizione, o nessuna); restringi l’intervallo con **Fit da x =** e **Fit fino a x =**.
 6. Premi **Esegui l’analisi**.
@@ -312,7 +312,7 @@ Obiettivo: adattare un decadimento alla concentrazione di un reagente e ottenere
 
 Come leggerli:
 
-* **R², R² corretto, RMSE, χ²_red** dicono quanto bene la curva descrive i dati (χ²_red vicino a 1 significa che la dispersione è in accordo con le barre d’errore che hai dato); **AIC** e **BIC** servono a confrontare modelli — più bassi sono, meglio è.
+* **R², R² corretto, RMSE, χ²_red** dicono quanto bene la curva descrive i dati (χ²_red vicino a 1 significa che la dispersione è in accordo con le barre d’errore che hai dato; senza pesi viene data invece la **varianza dei residui s²**); **AIC** e **BIC** servono a confrontare modelli — più bassi sono, meglio è. Quando la curva passa per ogni punto (un fit esatto, come su dati calcolati), AIC e BIC non sono definiti e il risultato lo dice.
 * **Parametri adattati** elenca valore, errore standard, intervallo di confidenza al 95 % ed errore relativo. Qui τ risulta vicino a 14 min, il valore usato per generare l’esempio.
 
 7. Premi **Mostra su una copia del grafico** per disegnare la curva e la sua banda d’errore sopra i dati.
@@ -328,7 +328,7 @@ Quando il grafico contiene **più curve** — più colonne Y, o altri file spunt
 * **Parametri condivisi** — scrivine i nomi, es. `tau`: hanno **un solo valore per tutte le curve** (una sola vita media per decadimenti misurati a più temperature), adattato su tutti i dati insieme, quindi con un errore più piccolo di quello di una curva sola. Gli altri parametri (qui A e C) restano **propri di ogni curva**.
 * Un parametro può essere condiviso anche **solo da alcune curve**: `tau[1,2], tau[3-5]` dà un τ alle curve 1–2 e un altro alle curve 3–5 (i numeri della tabella di riepilogo). I **parametri fissi** (`C=0`) restano a quel valore per ogni curva.
 * I **vincoli** legano un parametro ad altri: `A2 = 2*A1` (con il modello a due esponenziali) rende A₂ il doppio di A₁ su ogni curva; `A[2] = 2*A[1]` rende l’A della curva 2 il doppio di quella della curva 1. Più vincoli si separano con `;`, e a destra si possono usare numeri, + − × ÷, potenze ed exp, log, sqrt… Un parametro vincolato è **calcolato, non adattato** (non è insieme condiviso o fisso, e i limiti non valgono per lui); il suo errore nel riepilogo viene dagli errori dei parametri da cui è fatto (propagati attraverso la loro covarianza).
-* **Pesi:** quando ogni curva ha una colonna di **errore Y** nel grafico, i suoi punti contano come 1/σ² e il risultato dà χ²_red; scegli *nessuno* per pesare tutti i punti allo stesso modo.
+* **Significato dell’errore Y:** quando ogni curva ha una colonna di **errore Y** nel grafico, i suoi punti contano come 1/σ², con gli stessi tre significati del *Fit di curve* (σ assoluto, pesi relativi, nessun peso), così una curva adattata qui e nel *Fit di curve* con la stessa scelta dà gli stessi valori ed errori. I progetti salvati prima della 0.2.13 mantengono i *pesi relativi*, l’unico comportamento di allora. Quando solo alcune curve hanno un errore Y, o con *nessun peso*, niente è pesato e nessun punto è escluso per il suo σ.
 * Lascia il campo **vuoto** per un **fit in serie**: ogni curva adattata da sola, con gli stessi numeri che darebbe il *Fit di curve* una per una.
 * La tabella **Riepilogo dei fit** ha **una riga per curva**: file (e colonna), N, ogni parametro con il suo errore, R² e RMSE. *Grafica il risultato* disegna un parametro in funzione del numero della curva; la tabella si esporta come qualunque dato.
 * Ogni curva riceve la sua linea adattata su una copia del grafico, e i valori condivisi sono scritti in un riquadro nel grafico (opzione *Scrivi i valori condivisi nel grafico*). I punti esclusi restano fuori dal fit.
@@ -337,15 +337,16 @@ Quando il grafico contiene **più curve** — più colonne Y, o altri file spunt
 
 Con **più file caricati**, il riquadro Analisi ha un pulsante **Esegui su tutti i n file** accanto a *Esegui l’analisi*: l’analisi viene eseguita, **con le impostazioni del modulo**, su ogni file di *File caricati*, e dà **una tabella con una riga per file** — es. τ ± σ(τ), R², RMSE dello stesso fit esponenziale su venti misure.
 
-* Le colonne **seguono ogni file**: X e Y scelte per il file sullo schermo diventano X e Y proprie di ciascun file (come le disegna il grafico), quindi file con nomi di colonna diversi funzionano insieme.
+* Le colonne **seguono ogni file**: X e Y scelte per il file sullo schermo diventano X e Y proprie di ciascun file (come le disegna il grafico), quindi file con nomi di colonna diversi funzionano insieme. Un file che disegna una colonna con lo stesso nome usa quella, in qualunque ordine sia; altrimenti la colonna nello stesso posto (la seconda Y per la seconda Y). **Prima di eseguire**, π-plotter mostra i file in cui verrebbe usata una colonna con un altro nome, e quelli senza tale colonna: esegui solo se è giusto. Un file senza colonna in quel posto è **escluso con il motivo**, mai con un’altra colonna al suo posto (prima della 0.2.13 riceveva la sua prima Y, così un fit poteva descrivere il campione sbagliato). La tabella **Colonne usate in ogni file** dice, per ogni file, quale colonna era richiesta, quale è stata usata e come.
 * **Scegli i file** (sotto i pulsanti) elenca i file caricati: togli la spunta a quelli da lasciare fuori, e il pulsante diventa **Esegui sui n file scelti**.
 * **Esegui su una cartella…** la esegue su ogni file di una cartella che scegli, **senza caricarli**: solo i file con la stessa estensione di quello sullo schermo (esclusi i file nascosti e i file `._` di macOS), nell’ordine dei loro nomi (`run 2` prima di `run 10`), ciascuno letto con le colonne del grafico. Non vengono aggiunti a *File caricati*; la tabella li ricorda, quindi un progetto salvato dopo li contiene. Funziona anche con un solo file caricato.
 * Un file su cui l’analisi non può essere eseguita (troppo pochi punti, una colonna mancante) è elencato in **File su cui non riesce**, con il motivo; gli altri vengono eseguiti comunque.
 * La tabella si apre come **grafico a sé** — il primo numero in funzione del numero del file, con le barre d’errore — e si può modificare, esportare e salvare in un progetto come qualunque dato.
+* Con il **Fit dei picchi**, la tabella **Una riga per picco** conserva ogni picco di ogni file con tutti i suoi numeri — centro, altezza, FWHM, area, area %, i loro errori, forma e linea di base. I picchi sono numerati in ogni file, in ordine di posizione; un picco non viene associato a quello di un altro file.
 
 ### 5.3 Cinetica di reazione in un clic
 
-La ricetta **Cinetica di reazione (ordine, k, t½)** adatta leggi di ordine zero, uno e due agli stessi dati, le confronta con l’AIC e dà l’ordine migliore, la costante di velocità *k* e il tempo di dimezzamento con gli errori. Scegli il tempo come X, la concentrazione come Y (e la sua colonna di errore come *Errore di y*) e premi **Esegui l’analisi**.
+La ricetta **Cinetica di reazione (ordine, k, t½)** adatta leggi di ordine zero, uno e due agli stessi dati, le confronta con l’AIC e dà l’ordine migliore, la costante di velocità *k* e il tempo di dimezzamento con gli errori. Scegli il tempo come X, la concentrazione come Y (e la sua colonna di errore come *Errore di y*) e premi **Esegui l’analisi**. Quando una legge passa per ogni punto (un fit esatto, es. dati calcolati), è scelta quella — la più semplice se sono più d’una — e ogni altra altrettanto semplice ed esatta è indicata come pari; l’AIC decide solo tra fit che lasciano residui.
 
 ![Risultato della ricetta Cinetica di reazione](img/recipe_kinetics_result.png "Cinetica di reazione: la legge migliore, k e t½ con gli errori, e una tabella che confronta i tre ordini.")
 
@@ -409,7 +410,7 @@ La ricetta **Fit dei picchi (spettri, cromatogrammi)** trova i picchi e li **ada
 
 #### Passo 4 — Integrale
 
-**Integrale e area** dà l’area sotto la curva tra due valori di x (**Da x / A x**) e l’integrale cumulativo, volendo sopra la stessa linea di base.
+**Integrale e area** dà l’area sotto la curva tra due valori di x (**Da x / A x**) e l’integrale cumulativo, volendo sopra la stessa linea di base. Quando un limite cade tra due punti, la curva vi è interpolata, così l’area copre esattamente l’intervallo richiesto (il risultato lo dice). Su un **istogramma** l’area è la somma di altezza × larghezza dei suoi intervalli — un intervallo tagliato conta per la parte interna — quindi un istogramma di densità ha area 1; viene dato anche il numero di valori nell’intervallo.
 
 ### 5.5 Assegnazione dei picchi IR
 
@@ -523,11 +524,11 @@ La ricetta **Relazione tra due variabili** dà la correlazione (Pearson e Spearm
 |---|---|
 | **Statistica descrittiva** | N, media, SD, SEM, intervallo di confidenza, mediana, quartili, asimmetria, curtosi; anche separata per una colonna di gruppi. |
 | **Test di normalità e grafico Q–Q** | Controllare se un campione è compatibile con una distribuzione normale (quattro test e un grafico Q–Q). |
-| **Correlazione** | Matrice di correlazione (Pearson, Spearman, Kendall) con p-value e intervalli di confidenza. |
+| **Correlazione** | Matrice di correlazione (Pearson, Spearman, Kendall) con p-value e intervalli di confidenza. Il suo grafico mostra il coefficiente scelto (indicato sulla barra dei colori; *Coefficiente* tra le opzioni di una matrice di correlazione); le coppie con meno di 3 valori in comune restano vuote (—), non 0. |
 | **Regressione lineare e ANOVA** | Minimi quadrati ordinari con uno o più predittori o una formula come `y ~ x + C(group)`; coefficienti, p-value, R², AIC, tabella ANOVA e diagnostica. |
 | **Fit di distribuzioni** | Fit di massima verosimiglianza di più distribuzioni; la migliore per AIC; istogramma con le densità. |
 | **Smoothing e derivata** | Savitzky–Golay (con derivata prima / seconda), media mobile o filtro gaussiano. |
-| **Spettro di potenza** | Contenuto in frequenza di un segnale equispaziato (FFT o Welch) e sue frequenze dominanti. |
+| **Spettro di potenza** | Contenuto in frequenza di un segnale equispaziato (FFT o Welch) e sue frequenze dominanti. Tempo e segnale restano in coppia: una lettura mancante esclude anche il suo tempo, così la frequenza di campionamento è quella delle letture rimaste (il risultato dice quante mancano). Righe fuori ordine vengono ordinate e tempi ripetuti mediati, dicendolo. Tempi irregolari la fermano indicando dove sono i buchi; scegli *Tempi non equispaziati*: ricampiona sul passo usuale, o il periodogramma di Lomb–Scargle sui tempi così come sono. |
 
 ### 5.8 Strumenti sui segnali
 
@@ -676,6 +677,7 @@ Lo strumento avvia una sua copia di π-plotter (con una cartella di stato tempor
 
 | Versione | Modifiche al manuale |
 |---|---|
+| prossima (0.2.13) | Significato dell’errore Y nel *Fit di curve* e nel *Fit globale*; fit esatti; in serie: colonne controllate prima di eseguire, *Colonne usate in ogni file*, *Una riga per picco*; cinetica con una legge esatta; integrale di un istogramma ed estremi dell’intervallo; grafico di correlazione con il coefficiente scelto; spettro di potenza con letture mancanti e tempi irregolari (piano di validazione del 20 dicembre 2026). |
 | 0.2.12 | Nessun cambiamento al manuale: correzioni (esportazione come script di grafici contour, superfici e linee lunghe, bande di confidenza, codifica del testo, curve di densità, l’editor della tabella) e formule personalizzate e plugin più solidi; vedi le note di versione. |
 | 0.2.11 | Assegnazione dei picchi IR: righe rotazionali degli spettri di gas raggruppate in bande (risoluzione delle bande, contorno delle bande, righe per banda), picchi spuri tralasciati e bande sature segnalate, al massimo tante etichette nella figura, scritte in verticale (5.5). Ricerca dei picchi: le etichette senza posto sono tralasciate, al massimo tante (5.4). arPLS e AsLS sui segnali lunghi (5.4). |
 | 0.2.10 | Escludere in una volta un intervallo di punti — per numeri di riga, per valori di X o di Y del grafico, o con una condizione — vedendo prima le righe che prende (2.3). |

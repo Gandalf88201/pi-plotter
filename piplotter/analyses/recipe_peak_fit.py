@@ -184,6 +184,8 @@ def run(df, p, ctx):
                 row[ctx.tr('± centre', '± centro')], key=f'centre{row["#"]}')
     r.table(ctx.tr('Peaks', 'Picchi'), rows)
     r.keep('peaks', rows)
+    r.keep('shape', shape)
+    r.keep('baseline_method', b.label if fixed else ('linear' if p['baseline'] == 'linear' else 'constant'))
     r.text(ctx.tr('Area errors ignore the correlation between height and width (approximate).',
                   'Gli errori sulle aree trascurano la correlazione tra altezza e larghezza (approssimati).'))
     if fixed:

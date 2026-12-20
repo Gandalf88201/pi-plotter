@@ -178,28 +178,48 @@ class TestService(unittest.TestCase):
         self.a.reopen(file['source'])
         self.assertEqual(reads, [1])
 
+    # Differences from the arrays of 0.2.3/0.2.4 that a later version made on purpose, with the reason: {data set:
+    # {'added': columns, 'gone': columns}}. Anything else must match within TOLERANCE.
+    INTENDED = {
+        # 0.2.13: an unweighted fit reports its residual variance apart from the parameter errors (plan C5); the batch
+        # fits noise-free curves (RMSE 0), an exact fit, whose AIC and BIC are rounding noise and no longer reported
+        # (plan C3).
+        'batch': {'added': {'resid_var'}, 'gone': {'aic', 'bic'}},
+    }
+    TOLERANCE = 1e-9            # largest relative deviation of a number (absolute below 1e-300)
+
     def test_projects_saved_by_earlier_versions_open_the_same(self):
-        # tests/golden/projects: a project with every kind of source, saved by 0.2.3 and by 0.2.4, and the data each
-        # source made then (rows, columns, excluded rows, sha256 of the table as CSV).
-        import hashlib
-        import json
+        # tests/golden/projects: a project with every kind of source, saved by 0.2.3 and by 0.2.4, and every data set
+        # it made then, at full precision (saved-by-*/; written with the code of v0.2.4 by tools/golden_projects.py,
+        # their SHA-256 those recorded in saved-by-*.json). Compared value by value, not by checksum, so a difference
+        # says where and how large it is.
+        import sys as _sys
+        _sys.path.insert(0, str(ROOT / 'tools'))
+        import golden_projects as gp
+        import pandas as pd
         for version in ('0_2_3', '0_2_4'):
-            stem = ROOT / 'tests' / 'golden' / 'projects' / f'saved-by-{version}'
-            blob = Path(f'{stem}.piplot').read_bytes()
-            want = json.loads(Path(f'{stem}.json').read_text(encoding='utf-8'))['data']
+            blob = (gp.GOLDEN / f'saved-by-{version}.piplot').read_bytes()
+            ref = gp.load_reference(version)
             with tempfile.TemporaryDirectory() as folder:
                 b = self.app(folder)
                 p = b.open_project('old.piplot', io.BytesIO(blob), len(blob))['project']
                 found = {f['name']: f['source'] for f in p['files']}
                 found.update({v['id']: v['dataset']['source'] for v in p['views']})
-                self.assertEqual(sorted(found), sorted(want))
+                self.assertEqual(sorted(found), sorted(ref))
                 for name, source in found.items():
                     with self.subTest(version=version, data=name):
                         df = b.dataset(b.reopen(source)['dataset_id'])['df']
-                        got = {'columns': [str(c) for c in df.columns], 'rows': int(len(df)),
-                               'sha256': hashlib.sha256(df.to_csv(index=False).encode()).hexdigest(),
-                               'masked': sorted(int(r) for r in df.attrs.get('masked', []))}
-                        self.assertEqual(got, want[name])
+                        table, masked = ref[name]
+                        self.assertEqual(sorted(int(r) for r in df.attrs.get('masked', [])), masked)
+                        got = pd.read_csv(io.StringIO(df.to_csv(index=False, float_format='%.17g')))
+                        d = gp.differences(table, got)
+                        allowed = self.INTENDED.get(name, {})
+                        self.assertEqual(set(d['added']), allowed.get('added', set()))
+                        self.assertEqual(set(d['gone']), allowed.get('gone', set()))
+                        self.assertEqual(d['rows'][0], d['rows'][1])
+                        for col, dev in d['columns'].items():
+                            self.assertEqual((dev['missing'], dev['text']), (0, 0), col)
+                            self.assertLessEqual(dev['rel'], self.TOLERANCE, col)
 
     def test_lineage_with_names(self):
         # What the panel shows: the file's name and the analysis' name, also for each file of a batch.

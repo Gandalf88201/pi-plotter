@@ -82,10 +82,33 @@ def run(df, p, ctx):
     if not fits:
         raise ValueError(ctx.tr('No rate law could be fitted: ', 'Nessuna legge cinetica è stata adattata: ')
                          + '; '.join(failed.values()))
-    best = min(fits, key=lambda o: fits[o].get('aic') if np.isfinite(fits[o].get('aic') or np.nan) else np.inf)
-    fit = fits[best]
     names = {'0': ctx.tr('zero order', 'ordine zero'), '1': ctx.tr('first order', 'primo ordine'),
              '2': ctx.tr('second order', 'secondo ordine')}
+
+    def aic(o):
+        """The AIC of a fit, NaN when it has none (an exact fit, unweighted). 0 is a valid AIC, not a missing one."""
+        v = fits[o].get('aic')
+        return float(v) if v is not None and np.isfinite(v) else np.nan
+
+    # Every order is fitted to the same points with the same weights (common), so their AIC compare.
+    exact = [o for o in fits if fits[o].get('fit_exact')]
+    ties = []
+    if exact:
+        # An exact fit (no residual) explains the data completely: of those, the one with the fewest parameters
+        # (zero order has 2, the others 3); others as simple and exact are reported as ties.
+        size = {'0': 2, '1': 3, '2': 3}                    # parameters of each rate law (setups above)
+        fewest = min(size[o] for o in exact)
+        simplest = [o for o in exact if size[o] == fewest]
+        best, ties = simplest[0], simplest[1:]
+        decided = ctx.tr(' (exact fit)', ' (fit esatto)')
+    else:
+        scored = [o for o in fits if np.isfinite(aic(o))]
+        if not scored:
+            raise ValueError(ctx.tr('No rate law has an AIC to compare: choose the order.',
+                                    'Nessuna legge cinetica ha un AIC da confrontare: scegli l’ordine.'))
+        best = min(scored, key=aic)
+        decided = ctx.tr(' (lowest AIC)', ' (AIC minimo)')
+    fit = fits[best]
 
     def rate(o, f):
         """k ± error and t½ ± error for one fit (k positive for decay and growth alike)."""
@@ -106,8 +129,8 @@ def run(df, p, ctx):
     k, ek, th, eth = rate(best, fit)
     unit = p['x']
     r = ctx.result()
-    r.value(ctx.tr('order', 'ordine'), names[best] + (ctx.tr(' (lowest AIC)', ' (AIC minimo)') if p['order'] == 'auto' else ''),
-            key='order')
+    r.value(ctx.tr('order', 'ordine'), names[best] + (decided if p['order'] == 'auto' else ''), key='order')
+    r.keep('order_n', int(best))
     k_unit = {'0': f'{p["y"]}/{unit}', '1': f'1/{unit}', '2': f'1/({p["y"]}·{unit})'}[best]
     r.value(ctx.tr('rate constant k', 'costante di velocità k'), k, ek, k_unit, key='k')
     r.value(ctx.tr('half-life t½', 'tempo di dimezzamento t½'), th, eth, unit, key='t_half')
@@ -120,13 +143,19 @@ def run(df, p, ctx):
     for o, f in fits.items():
         ko, eko, tho, etho = rate(o, f)
         rows.append({ctx.tr('order', 'ordine'): names[o], 'k': ko, '± k': eko, 't½': tho, '± t½': etho,
-                     'R²': f.get('r2'), 'AIC': f.get('aic'), 'ΔAIC': f.get('aic') - fit.get('aic')})
+                     'R²': f.get('r2'), 'AIC': aic(o), 'ΔAIC': aic(o) - aic(best),
+                     ctx.tr('exact', 'esatto'): bool(f.get('fit_exact'))})
     for o, msg in failed.items():
         rows.append({ctx.tr('order', 'ordine'): names[o], 'k': None, 'AIC': None,
                      'note': ctx.tr('did not converge: ', 'non converge: ') + msg})
     r.table(ctx.tr('Rate laws compared', 'Leggi cinetiche a confronto'), rows)
 
-    close = [names[o] for o, f in fits.items() if o != best and f.get('aic') - fit.get('aic') < 2]
+    if ties:
+        r.text(ctx.tr(f'{", ".join(names[o] for o in ties).capitalize()} also goes through every point with as few '
+                      f'parameters: the data do not decide between it and {names[best]}.',
+                      f'Anche {", ".join(names[o] for o in ties)} passa per ogni punto con altrettanti parametri: i dati '
+                      f'non decidono tra questa e {names[best]}.'))
+    close = [names[o] for o in fits if o != best and not exact and aic(o) - aic(best) < 2]
     if close:
         r.text(ctx.tr(f'{", ".join(close).capitalize()} fits almost as well (ΔAIC < 2): the data do not decide the order; '
                       'measure longer (beyond 2–3 half-lives) to tell them apart.',

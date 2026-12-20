@@ -4,4 +4,4 @@
 # and installed on demand.
 numpy>=1.24
 pandas>=2.0
-matplotlib>=3.8
+matplotlib>=3.10

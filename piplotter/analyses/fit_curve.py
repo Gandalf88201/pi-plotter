@@ -32,6 +32,43 @@ MODELS = {
     'sine':        ('y = A·sin(2π·f·x + φ) + C', ['A', 'f', 'phi', 'C']),
 }
 
+# What the Y error column means, the same in Curve fitting and Global fit (piplotter/analyses/global_fit.py):
+#   absolute  σ is the known uncertainty of each point: the fit minimises χ² and the parameter errors come from σ
+#             alone (scipy curve_fit absolute_sigma=True); multiplying every σ by 10 multiplies the errors by 10.
+#   relative  σ only weighs the points against each other (1/σ²): the errors are scaled by the scatter of the
+#             residuals (× √χ²_red), so multiplying every σ by 10 leaves them unchanged.
+#   none      the column is not used: every point weighs the same and no row is left out for its σ.
+WEIGHTING_CHOICES = [
+    {'value': 'absolute', 'label': {'en': 'Y error = known uncertainty of each point (absolute σ)',
+                                    'it': 'Errore Y = incertezza nota di ogni punto (σ assoluto)'}},
+    {'value': 'relative', 'label': {'en': 'Y error = relative weights only (errors scaled by the residuals)',
+                                    'it': 'Errore Y = solo pesi relativi (errori scalati sui residui)'}},
+    {'value': 'none', 'label': {'en': 'no weights (Y error column not used)',
+                                'it': 'nessun peso (colonna di errore Y non usata)'}},
+]
+WEIGHTING_HELP = {
+    'en': 'Absolute: σ is the measured uncertainty; parameter errors follow σ (×10 σ gives ×10 errors). Relative: σ '
+          'only weighs the points; errors are scaled by the scatter of the residuals (√χ²_red). The residual '
+          'variance is shown apart either way.',
+    'it': 'Assoluto: σ è l’incertezza misurata; gli errori dei parametri seguono σ (σ ×10 dà errori ×10). Relativo: σ '
+          'pesa solo i punti; gli errori sono scalati sulla dispersione dei residui (√χ²_red). La varianza dei residui '
+          'è mostrata a parte in ogni caso.'}
+
+
+def weighting_text(mode, tr):
+    """One line for the report: what the Y errors meant in this fit."""
+    return {'absolute': tr('Weights 1/σ², σ = known absolute uncertainty: parameter errors from σ, not rescaled.',
+                           'Pesi 1/σ², σ = incertezza assoluta nota: errori dei parametri da σ, non riscalati.'),
+            'relative': tr('Weights 1/σ², σ = relative weights: parameter errors scaled by √χ²_red.',
+                           'Pesi 1/σ², σ = pesi relativi: errori dei parametri scalati per √χ²_red.'),
+            'none': tr('Not weighted: parameter errors from the scatter of the residuals.',
+                       'Non pesato: errori dei parametri dalla dispersione dei residui.')}[mode]
+
+# How parameter names are written in the box of values drawn in the figure.
+SYMBOLS = {'mu': 'μ', 'sigma': 'σ', 'tau': 'τ', 'tau1': 'τ₁', 'tau2': 'τ₂', 'A1': 'A₁', 'A2': 'A₂', 'gamma': 'γ',
+           'beta': 'β', 'phi': 'φ', 'x0': 'x₀', 'Km': 'K_m', 'Vmax': 'V_max', 'Ea': 'E_a'}
+
+
 PLUGIN = {
     'id': 'fit_curve',
     'order': 10,
@@ -62,6 +99,9 @@ PLUGIN = {
                    'it': 'Intervalli dell’istogramma (vuoto = come nel grafico / automatico)'}},
         {'id': 'sigma', 'type': 'column', 'optional': True, 'default': 'yerr', 'show_if': {'source': ['auto', 'xy']},
          'label': {'en': 'Y error (weights, optional)', 'it': 'Errore Y (pesi, facoltativo)'}},
+        {'id': 'weighting', 'type': 'choice', 'default': 'absolute', 'show_if': {'source': ['auto', 'xy']},
+         'label': {'en': 'Meaning of the Y error', 'it': 'Significato dell’errore Y'},
+         'choices': WEIGHTING_CHOICES, 'help': WEIGHTING_HELP},
         {'id': 'model', 'type': 'choice', 'default': 'exp_decay', 'label': {'en': 'Model', 'it': 'Modello'},
          'choices': [{'value': k, 'label': v[0]} for k, v in MODELS.items()] +
                     [{'value': 'custom', 'label': {'en': 'Custom formula…', 'it': 'Formula personalizzata…'}}]},
@@ -94,11 +134,6 @@ PLUGIN = {
 }
 
 FWHM = 2 * np.sqrt(2 * np.log(2))     # full width at half maximum of a Gaussian = 2.3548 σ
-
-# How parameter names are written in the box of values drawn in the figure.
-SYMBOLS = {'mu': 'μ', 'sigma': 'σ', 'tau': 'τ', 'tau1': 'τ₁', 'tau2': 'τ₂', 'A1': 'A₁', 'A2': 'A₂', 'gamma': 'γ',
-           'beta': 'β', 'phi': 'φ', 'x0': 'x₀', 'Km': 'K_m', 'Vmax': 'V_max', 'Ea': 'E_a'}
-
 
 def plus_minus(value, error):
     """'71.2 ± 0.3': the error with two significant digits and the value to the same decimal place."""
@@ -324,12 +359,20 @@ def run(df, p, ctx):
         yname = p['y']
         xname = p['x'] or free_name('index', {yname})
         x, y = ctx.xy(df, p['x'], p['y'])
-    if p['sigma'] and not hist:
+    weighting = p.get('weighting') or 'absolute'
+    left_out = 0
+    if p['sigma'] and not hist and weighting != 'none':
+        # The weighting is decided first: only a weighted fit needs σ, so only then does a row without a usable σ
+        # (missing, zero, negative) leave the fit — and it is counted and said. Unweighted, every finite x-y pair stays.
         s = ctx.numeric(df, p['sigma'], dropna=False)
         xs = ctx.numeric(df, p['x'], dropna=False) if p['x'] else pd.Series(np.arange(len(df), dtype=float), index=df.index)
         ys = ctx.numeric(df, p['y'], dropna=False)
-        ok = xs.notna() & ys.notna() & s.notna() & (s > 0)
+        pair = xs.notna() & ys.notna()
+        ok = pair & s.notna() & (s > 0)
+        left_out = int(pair.sum() - ok.sum())
         x, y, sigma = (v[ok].to_numpy(dtype=float) for v in (xs, ys, s))
+    elif hist or not p['sigma']:
+        weighting = 'none'
     keep = np.ones(x.size, bool)
     if p['xmin'] is not None:
         keep &= x >= p['xmin']
@@ -372,7 +415,8 @@ def run(df, p, ctx):
         span = np.where(np.isfinite(hi - lo), hi - lo, 1.0)
         p0 = np.clip(p0, lo + 1e-9 * span, hi - 1e-9 * span)
         extra['bounds'] = limits
-    popt, pcov, info, msg, ier = optimize.curve_fit(f, x, y, p0=p0, sigma=sigma, absolute_sigma=sigma is not None,
+    popt, pcov, info, msg, ier = optimize.curve_fit(f, x, y, p0=p0, sigma=sigma,
+                                                     absolute_sigma=sigma is not None and weighting == 'absolute',
                                                      maxfev=20000, full_output=True, **extra)
     perr = np.sqrt(np.clip(np.diag(pcov), 0, None)) if np.all(np.isfinite(pcov)) else np.full(len(popt), np.nan)
     fit_y = f(x, *popt)
@@ -386,14 +430,30 @@ def run(df, p, ctx):
     adj_r2 = 1 - (1 - r2) * (n - 1) / dof if np.isfinite(r2) else np.nan
     rmse = np.sqrt(ss_res / n)
     rss = ss_res if sigma is None else float(np.sum((resid / sigma) ** 2))
-    if sigma is not None:      # known errors: −2 ln L = χ² + const, the quantity the weighted fit minimised
+    # An exact fit: the curve goes through every point, residuals at the rounding of the data (e.g. a straight line
+    # fitted to points on a line). Unweighted, AIC = n·ln(RSS/n) + 2k is then −∞ or a number set by rounding alone,
+    # so it is not reported; the flag lets a comparison of models (recipe_kinetics) pick the exact one.
+    exact = ss_res <= n * (1e3 * np.finfo(float).eps * max(float(np.max(np.abs(y))), 1e-300)) ** 2
+    if sigma is not None and weighting == 'absolute':   # known errors: −2 ln L = χ² + const, what the fit minimised
         aic, bic = rss + 2 * k, rss + k * np.log(n)
+    elif sigma is not None:    # σ known up to one factor, estimated with the fit: −2 ln L = n ln(χ²/n) + const
+        aic = n * np.log(rss / n) + 2 * k if rss > 0 else np.nan
+        bic = n * np.log(rss / n) + k * np.log(n) if rss > 0 else np.nan
+    elif exact:
+        aic = bic = np.nan
     else:
-        aic = n * np.log(ss_res / n) + 2 * k if ss_res > 0 else np.nan
-        bic = n * np.log(ss_res / n) + k * np.log(n) if ss_res > 0 else np.nan
+        aic = n * np.log(ss_res / n) + 2 * k
+        bic = n * np.log(ss_res / n) + k * np.log(n)
 
     r = ctx.result()
     r.text(equation)
+    r.text(weighting_text(weighting, ctx.tr))
+    r.keep('weighting', weighting)
+    if left_out:
+        r.text(ctx.tr(f'{left_out} points left out: their Y error is missing, zero or negative (a weighted fit needs '
+                      'σ > 0). Choose “no weights” to keep them.',
+                      f'{left_out} punti esclusi: il loro errore Y manca, è zero o negativo (un fit pesato richiede '
+                      'σ > 0). Scegli «nessun peso» per tenerli.'))
     if hist:
         kind = ctx.tr('density', 'densità') if hist['density'] else ctx.tr('counts', 'conteggi')
         r.text(ctx.tr(f'Fit of the histogram of “{p["y"]}”: {hist["n"]} values in {hist["bins"]} bins ({kind}).',
@@ -423,9 +483,19 @@ def run(df, p, ctx):
     r.value(ctx.tr('adjusted R²', 'R² corretto'), adj_r2, key='adj_r2')
     r.value('RMSE', rmse, key='rmse')
     if sigma is not None:
-        r.value('χ²_red', rss / dof)
+        r.value('χ²_red', rss / dof, key='chi2_red')
+    else:
+        r.value(ctx.tr('residual variance s²', 'varianza dei residui s²'), ss_res / dof, key='resid_var')
+    if left_out:
+        r.value(ctx.tr('points left out (Y error)', 'punti esclusi (errore Y)'), left_out, key='n_left_out')
     r.value('AIC', aic, key='aic')
     r.value('BIC', bic, key='bic')
+    r.keep('fit_exact', bool(exact))
+    if exact:
+        r.text(ctx.tr('The curve goes through every point (residuals at rounding level): an exact fit.'
+                      + ('' if sigma is not None else ' AIC and BIC are not defined for it.'),
+                      'La curva passa per ogni punto (residui al livello degli arrotondamenti): un fit esatto.'
+                      + ('' if sigma is not None else ' AIC e BIC non sono definiti.')))
     if ier not in (1, 2, 3, 4):
         r.text(ctx.tr('Warning: the optimiser reports: ', 'Attenzione, l’ottimizzatore riporta: ') + str(msg))
     if p['model'] == 'stretched':
@@ -453,7 +523,8 @@ def run(df, p, ctx):
     if p['band'] != 'none' and np.all(np.isfinite(pcov)):
         extra = 0.0
         if p['band'] == 'prediction':
-            extra = np.interp(grid, x, sigma ** 2) if sigma is not None else ss_res / dof
+            extra = (np.interp(grid, x, sigma ** 2) * (1.0 if weighting == 'absolute' else rss / dof)
+                     if sigma is not None else ss_res / dof)
         half = curve_band(f, grid, popt, pcov, tcrit, extra)
         lo, hi = free_name('band low', taken | {fit_name}), free_name('band high', taken | {fit_name})
         curve[lo], curve[hi] = curve[fit_name] - half, curve[fit_name] + half

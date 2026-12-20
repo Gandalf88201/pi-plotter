@@ -33,6 +33,61 @@ PLUGIN = {
 }
 
 
+def _with_ends(x, y, lo, hi):
+    """x and y cut to lo…hi, with the curve interpolated at lo and hi when they fall between two points, so the area
+    covers the whole range asked for (y = 1 from 0.5 to 4.5 gives 4, not the 3 between the points inside)."""
+    added = []
+    for bound in (lo, hi):
+        if bound is not None and x[0] < bound < x[-1] and not np.any(x == bound):
+            i = int(np.searchsorted(x, bound))
+            x, y = np.insert(x, i, bound), np.insert(y, i, np.interp(bound, x, y))
+            added.append(bound)
+    keep = np.ones(x.size, bool)
+    if lo is not None:
+        keep &= x >= lo
+    if hi is not None:
+        keep &= x <= hi
+    return x[keep], y[keep], added
+
+
+def _bins(x, y, p, ctx, b):
+    """The area of a histogram as drawn: Σ height × the part of each bin inside the range (a bin cut by the range
+    counts for the part inside), and the number of values in it, the same way."""
+    edges, counts = ctx.binned['edges'], ctx.binned['counts']
+    lo = edges[0] if p['xmin'] is None else max(float(p['xmin']), edges[0])
+    hi = edges[-1] if p['xmax'] is None else min(float(p['xmax']), edges[-1])
+    if not hi > lo:
+        raise ValueError(ctx.tr('The range does not cover any bin of the histogram.',
+                                'L’intervallo non copre nessun intervallo dell’istogramma.'))
+    width = np.diff(edges)
+    inside = np.clip(np.minimum(edges[1:], hi) - np.maximum(edges[:-1], lo), 0, None)
+    used = inside > 0
+    if p['baseline'] == 'ends':
+        c = x[used]
+        y = y - np.interp(x, [c[0], c[-1]], [y[used][0], y[used][-1]])
+    area_bins = y * inside
+    r = ctx.result()
+    r.value(ctx.tr('range', 'intervallo'), f'{lo:.6g} … {hi:.6g}')
+    if b is not None:
+        r.value(ctx.tr('baseline', 'linea di base'), b.label)
+        r.cite(*b.refs)
+    r.text(ctx.tr(f'Area of the histogram: Σ height × width of its {int(used.sum())} bins in the range (a bin cut by '
+                  'the range counts for the part inside).',
+                  f'Area dell’istogramma: Σ altezza × larghezza dei suoi {int(used.sum())} intervalli nel range (un '
+                  'intervallo tagliato conta per la parte interna).'))
+    r.value(ctx.tr('area (bins)', 'area (intervalli)'), float(area_bins.sum()), key='area')
+    r.value(ctx.tr('area of |y|', 'area di |y|'), float((np.abs(y) * inside).sum()))
+    r.value(ctx.tr('values in the range', 'valori nell’intervallo'), float((counts * inside / width).sum()),
+            key='count')
+    r.value(ctx.tr('values in the histogram', 'valori nell’istogramma'), float(counts.sum()))
+    right = np.minimum(edges[1:], hi)[used]
+    label = ctx.tr('cumulative integral', 'integrale cumulativo')
+    xname, yname = ctx.signal_names(p['x'], p['y'])
+    r.data(pd.DataFrame({xname: right, yname: y[used], label: np.cumsum(area_bins[used])}), name=f'∫ {p["y"]}',
+           plot={'kind': 'line', 'x': xname, 'y': [label]})
+    return r
+
+
 def run(df, p, ctx):
     from scipy import integrate
     x, y = ctx.signal(df, p['x'], p['y'])
@@ -41,18 +96,20 @@ def run(df, p, ctx):
     b = ctx.baseline(x, y, p)                      # on the whole signal, then the range
     if b is not None:
         y = y - b.values
-    keep = np.ones(x.size, bool)
-    if p['xmin'] is not None:
-        keep &= x >= p['xmin']
-    if p['xmax'] is not None:
-        keep &= x <= p['xmax']
-    x, y = x[keep], y[keep]
+    if ctx.binned:
+        return _bins(x, y, p, ctx, b)
+    x, y, added = _with_ends(x, y, p['xmin'], p['xmax'])
     if x.size < 2:
         raise ValueError(ctx.tr('Fewer than two points in the range.', 'Meno di due punti nell’intervallo.'))
     if p['baseline'] == 'ends':
         y = y - np.interp(x, [x[0], x[-1]], [y[0], y[-1]])
     r = ctx.result()
     r.value(ctx.tr('range', 'intervallo'), f'{x[0]:.6g} … {x[-1]:.6g}')
+    if added:
+        r.text(ctx.tr('The curve is interpolated (linearly) at ' + ' and '.join(f'x = {v:.6g}' for v in added)
+                      + ', where the range ends between two points.',
+                      'La curva è interpolata (linearmente) a ' + ' e '.join(f'x = {v:.6g}' for v in added)
+                      + ', dove l’intervallo finisce tra due punti.'))
     if b is not None:
         r.value(ctx.tr('baseline', 'linea di base'), b.label)
         r.cite(*b.refs)

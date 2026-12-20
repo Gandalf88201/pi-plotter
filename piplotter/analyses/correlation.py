@@ -37,7 +37,11 @@ def run(df, p, ctx):
     data = pd.DataFrame({c: ctx.numeric(df, c, dropna=False) for c in cols})
     fn = {'pearson': stats.pearsonr, 'spearman': stats.spearmanr, 'kendall': stats.kendalltau}[p['method']]
     rows = []
-    mat = pd.DataFrame(np.eye(len(cols)), index=cols, columns=cols)
+    # Pairs with fewer than 3 values in common have no coefficient: left empty, not 0 (which reads as "unrelated").
+    mat = pd.DataFrame(np.full((len(cols), len(cols)), np.nan), index=cols, columns=cols)
+    for c in cols:
+        if data[c].notna().sum() >= 3:
+            mat.loc[c, c] = 1.0
     for a, b in itertools.combinations(cols, 2):
         pair = data[[a, b]].dropna()
         if len(pair) < 3:
@@ -61,5 +65,11 @@ def run(df, p, ctx):
         r.keep('n', r_first[4])
     r.table(ctx.tr('Pairs', 'Coppie'), rows)
     r.table(ctx.tr('Matrix', 'Matrice'), mat.round(4), index=True)
-    r.data(data, name=f'{p["method"]} correlation', plot={'kind': 'corr', 'y': cols})
+    short = [a for a, b in itertools.combinations(cols, 2) if np.isnan(mat.loc[a, b])]
+    if short:
+        r.text(ctx.tr(f'{len(short)} pairs share fewer than 3 values: no coefficient (— in the matrix).',
+                      f'{len(short)} coppie hanno meno di 3 valori in comune: nessun coefficiente (— nella matrice).'))
+    # The figure draws the same coefficient as the tables (style corr_method), not Pearson's whatever was chosen.
+    r.data(data, name=f'{p["method"]} correlation',
+           plot={'kind': 'corr', 'y': cols, 'style': {'corr_method': p['method']}})
     return r

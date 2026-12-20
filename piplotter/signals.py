@@ -34,6 +34,32 @@ def uniform(x, y, tolerance=0.01):
     return grid, np.interp(grid, x, y), True
 
 
+def sampling(t, y, tolerance=0.01):
+    """The time and signal of a sampled signal, kept in pairs, and what was done to them: rows where either value is
+    missing dropped, put in time order, repeated times merged (mean of their values). Returns (t, y, info): info
+    {'dropped', 'reordered', 'merged', 'step', 'regular', 'largest' (largest step), 'gaps' (steps more than 1.5 times
+    the usual one), 'first_gap' (time where the largest begins)}. regular: every step within tolerance of the median
+    step, so the rate 1/step describes every point."""
+    t, y = np.asarray(t, float), np.asarray(y, float)
+    ok = np.isfinite(t) & np.isfinite(y)
+    info = {'dropped': int(ok.size - ok.sum())}
+    t, y = t[ok], y[ok]
+    info['reordered'] = bool(t.size > 1 and np.any(np.diff(t) < 0))
+    before = t.size
+    t, y = clean(t, y)
+    info['merged'] = int(before - t.size)
+    if t.size < 2:
+        info.update(step=None, regular=False, largest=None, gaps=0, first_gap=None)
+        return t, y, info
+    steps = np.diff(t)
+    dt = float(np.median(steps))
+    big = steps > 1.5 * dt
+    i = int(np.argmax(steps))
+    info.update(step=dt, regular=bool(np.all(np.abs(steps - dt) <= tolerance * dt)), largest=float(steps[i]),
+                gaps=int(big.sum()), first_gap=float(t[i]))
+    return t, y, info
+
+
 KERNELS = ('gaussian', 'lorentzian', 'boxcar', 'exponential')
 
 

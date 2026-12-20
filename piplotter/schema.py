@@ -225,6 +225,8 @@ SPEC_FIELDS = {
     'legend.pos': {'type': ['array', 'null'], 'items': {'type': 'number'},
                    'description': 'where the legend was dragged, in axes fractions'},
     'style.vmin': LIMIT, 'style.vmax': LIMIT,
+    'style.corr_method': {'type': 'string', 'enum': ['pearson', 'spearman', 'kendall'],
+                          'description': 'coefficient of a correlation matrix'},
     'inset.xmin': LIMIT, 'inset.xmax': LIMIT, 'inset.ymin': LIMIT, 'inset.ymax': LIMIT,
     'normalize.mode': {'type': 'string', 'enum': ['none', 'max', 'absmax', 'minmax', 'area', 'at'],
                        'description': 'each curve scaled on its own: highest value = 1, highest |value| = 1, '

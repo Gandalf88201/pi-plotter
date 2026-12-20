@@ -57,11 +57,13 @@ PLUGIN = {
                   'it': 'A2 = 2*A1: su ogni curva A₂ è il doppio di A₁ (calcolato, non adattato). A[2] = 2*A[1]: '
                         'l’A della curva 2 è il doppio di quella della curva 1. Più vincoli separati da ; — '
                         'aritmetica, numeri, exp, log, sqrt… A destra parametri adattati, condivisi o fissi.'}},
-        {'id': 'weights', 'type': 'choice', 'default': 'auto', 'label': {'en': 'Weights', 'it': 'Pesi'},
-         'choices': [{'value': 'auto', 'label': {'en': 'from the Y error columns of the figure (1/σ²), if every curve '
-                                                       'has one', 'it': 'dalle colonne di errore Y del grafico '
-                                                       '(1/σ²), se ogni curva ne ha una'}},
-                     {'value': 'none', 'label': {'en': 'none (all points equal)', 'it': 'nessuno (punti uguali)'}}]},
+        # The Y error columns of the figure weigh the points (1/σ²) when every curve has one; what σ means is chosen
+        # as in Curve fitting (fit_curve.WEIGHTING_CHOICES). 'relative' comes first: projects saved before 0.2.13 hold
+        # 'auto', which is not a choice any more and so takes the first one — the relative weights it meant then.
+        {'id': 'weights', 'type': 'choice', 'default': 'absolute',
+         'label': {'en': 'Meaning of the Y error (weights 1/σ²)', 'it': 'Significato dell’errore Y (pesi 1/σ²)'},
+         'choices': [fc.WEIGHTING_CHOICES[1], fc.WEIGHTING_CHOICES[0], fc.WEIGHTING_CHOICES[2]],
+         'help': fc.WEIGHTING_HELP},
         {'id': 'p0', 'type': 'text', 'default': '',
          'label': {'en': 'Starting values (e.g. tau=10)', 'it': 'Valori iniziali (es. tau=10)'}},
         {'id': 'bounds', 'type': 'text', 'default': '',
@@ -77,9 +79,12 @@ PLUGIN = {
 }
 
 
-def curves(df, ctx):
-    """[{label, x, y, sigma}] of the figure's curves: each Y column of each file (ctx.files), NaN rows dropped; sigma
-    from the file's Y error column when it has one Y column (else None)."""
+def curves(df, ctx, weights='absolute'):
+    """[{label, x, y, sigma, left_out}] of the figure's curves: each Y column of each file (ctx.files), rows without x or
+    y dropped; sigma from the file's Y error column when it has one Y column (else None). The weighting is decided
+    here, before any row is dropped for its σ: the fit is weighted only when weights is not 'none' and every curve has
+    a Y error column; only then are rows with a missing, zero or negative σ left out (counted in left_out). Unweighted,
+    an unused error column never removes a point."""
     files = ctx.files
     if not files:       # no figure (a recipe, a test): its Y columns, or every numeric column against the first
         x, ys = ctx.spec.get('x'), [c for c in ctx.spec.get('y') or [] if c in df.columns]
@@ -90,7 +95,7 @@ def curves(df, ctx):
         yerr = ctx.spec.get('yerr') if ctx.spec.get('yerr') in df.columns else None
         files = [{'name': '', 'df': df, 'x': x, 'y': ys, 'yerr': yerr, 'main': True}]
     many_files = len(files) > 1
-    out = []
+    raw = []
     for f in files:
         frame = f['df']
         err = f.get('yerr') if len(f['y']) == 1 and f.get('yerr') in frame.columns else None
@@ -100,14 +105,20 @@ def curves(df, ctx):
                   else pd.Series(np.arange(len(frame), dtype=float), index=frame.index))
             es = ctx.numeric(frame, err, dropna=False) if err else None
             ok = xs.notna() & ys.notna()
-            if es is not None:
-                ok &= es.notna() & (es > 0)
             if not ok.any():
                 continue
             name = f['name'].split('›')[-1].strip()
             label = f'{name} · {y}' if many_files and len(f['y']) > 1 else (name if many_files else str(y))
-            out.append({'label': label, 'x': xs[ok].to_numpy(float), 'y': ys[ok].to_numpy(float),
-                        'sigma': es[ok].to_numpy(float) if es is not None else None})
+            raw.append((label, xs, ys, es, ok))
+    weighted = weights != 'none' and bool(raw) and all(es is not None for *_, es, _ in raw)
+    out = []
+    for label, xs, ys, es, ok in raw:
+        use = ok & es.notna() & (es > 0) if weighted else ok
+        if not use.any():
+            continue
+        out.append({'label': label, 'x': xs[use].to_numpy(float), 'y': ys[use].to_numpy(float),
+                    'sigma': es[use].to_numpy(float) if weighted else None, 'left_out': int(ok.sum() - use.sum()),
+                    'has_sigma': es is not None})
     return out
 
 
@@ -262,7 +273,8 @@ def covariance(J, scale):
 def run(df, p, ctx):
     from scipy import optimize
 
-    data = curves(df, ctx)
+    mode = p.get('weights') or 'absolute'
+    data = curves(df, ctx, mode)
     if not data:
         raise ValueError(ctx.tr('No curve to fit: choose Y columns (and other files) in the figure.',
                                 'Nessuna curva da adattare: scegli colonne Y (e altri file) nel grafico.'))
@@ -345,8 +357,10 @@ def run(df, p, ctx):
     hi = np.array([hi_one[names.index(n)] for n, _ in slots])
     theta0 = np.clip(theta0, lo + 1e-12, hi - 1e-12)
 
-    weighted = p.get('weights', 'auto') != 'none' and all(c['sigma'] is not None for c in data)
-    partly = p.get('weights', 'auto') != 'none' and not weighted and any(c['sigma'] is not None for c in data)
+    weighted = all(c['sigma'] is not None for c in data)
+    partly = mode != 'none' and not weighted and any(c['has_sigma'] for c in data)
+    left_out = sum(c['left_out'] for c in data)
+    convention = mode if weighted else 'none'
 
     def residuals(theta):
         with np.errstate(all='ignore'):
@@ -362,7 +376,9 @@ def run(df, p, ctx):
     s2 = float(np.sum(sol.fun ** 2)) / dof          # reduced χ² when weighted
     jac = np.asarray(sol.jac.todense() if hasattr(sol.jac, 'todense') else sol.jac)
     try:
-        if pooled:      # one noise level (or one χ² scale) for all the data: the global-analysis assumption
+        if convention == 'absolute':     # σ are the known uncertainties: (JᵀJ)⁻¹ of the weighted residuals, not rescaled
+            cov = covariance(jac, 1.0)
+        elif pooled:    # one noise level (or one χ² scale) for all the data: the global-analysis assumption
             cov = covariance(jac, s2)
         else:           # independent curves: each its own residual variance, as a fit of that curve alone
             cov, row = np.zeros((k, k)), 0
@@ -402,12 +418,17 @@ def run(df, p, ctx):
         r.text(ctx.tr('Fixed: ', 'Fissi: ') + ', '.join(f'{fc.SYMBOLS.get(n, n)} = {v:g}' for n, v in fixed.items()))
     if tied_text:
         r.text(ctx.tr('Constraints (computed, not fitted): ', 'Vincoli (calcolati, non adattati): ') + '; '.join(tied_text))
-    if weighted:
-        r.text(ctx.tr('Weighted by the Y errors (1/σ²); χ²_red = ', 'Pesato con gli errori Y (1/σ²); χ²_red = ')
-               + f'{s2:.3g}')
-    elif partly:
-        r.text(ctx.tr('Not weighted: only some curves have a Y error column.',
-                      'Non pesato: solo alcune curve hanno una colonna di errore Y.'))
+    r.text(fc.weighting_text(convention, ctx.tr))
+    r.keep('weighting', convention)
+    if partly:
+        r.text(ctx.tr('Not weighted: only some curves have a Y error column, so no point is left out for its σ.',
+                      'Non pesato: solo alcune curve hanno una colonna di errore Y, quindi nessun punto è escluso per '
+                      'il suo σ.'))
+    if left_out:
+        r.text(ctx.tr(f'{left_out} points left out: their Y error is missing, zero or negative (a weighted fit needs '
+                      'σ > 0). Choose “no weights” to keep them.',
+                      f'{left_out} punti esclusi: il loro errore Y manca, è zero o negativo (un fit pesato richiede '
+                      'σ > 0). Scegli «nessun peso» per tenerli.'))
     note_lines, keyed = [], set()
     for j, n, m in shared_slots:
         who = curve_list(m, n_curves)
@@ -442,6 +463,10 @@ def run(df, p, ctx):
     r.value(ctx.tr('lowest R² of a curve', 'R² più basso di una curva'), float(report['R²'].min()), key='r2_min')
     if weighted:
         r.value('χ²_red', s2, key='chi2_red')
+    else:
+        r.value(ctx.tr('residual variance s²', 'varianza dei residui s²'), s2, key='resid_var')
+    if left_out:
+        r.value(ctx.tr('points left out (Y error)', 'punti esclusi (errore Y)'), left_out, key='n_left_out')
     if p['note'] and note_lines:
         r.overlays[overlay_ids[0]]['note'] = '\n'.join(
             note_lines + [ctx.tr(f'{n_curves} curves, global fit', f'{n_curves} curve, fit globale')])

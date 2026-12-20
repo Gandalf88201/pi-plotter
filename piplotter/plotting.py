@@ -57,7 +57,8 @@ DEFAULT_SPEC = {
               'gridsize': 40, 'fit': 'linear', 'fit_degree': 2, 'annotate': False, 'capsize': 2,
               'error_style': 'bars', 'colorbar': True, 'vmin': None, 'vmax': None, 'polar_degrees': True,
               'bar_width': 0.8, 'agg': 'mean', 'show_fliers': True,
-              'elev': 25, 'azim': -60, 'wireframe': False, 'connect': False, 'step_where': 'mid'},
+              'elev': 25, 'azim': -60, 'wireframe': False, 'connect': False, 'step_where': 'mid',
+              'corr_method': 'pearson'},
     # A magnified region of the figure in a small box of its own: the region (xmin…ymax, y empty = the data's),
     # where the box goes ('upper right'…) and its size in % of the axes; lines link it to the region.
     'inset': {'show': False, 'xmin': None, 'xmax': None, 'ymin': None, 'ymax': None, 'where': 'upper right',
@@ -971,12 +972,29 @@ def corr_columns(df, ycols):
     return cols
 
 
-def corr_matrix(frame):
-    """Pearson r between the columns, like pandas (pairs of rows where both values are present);
-    with nothing missing, NumPy's BLAS version, much faster on thousands of columns."""
+# Coefficients of a correlation matrix (style corr_method) and the fewest pairs of values a cell needs: a pair of
+# columns with fewer values in common is left empty ("—"), as in the Correlation analysis, never drawn as 0.
+CORR_METHODS = {'pearson': 'Pearson r', 'spearman': 'Spearman ρ', 'kendall': 'Kendall τ'}
+MIN_CORR_PAIRS = 3
+
+
+def corr_method(spec):
+    """The coefficient a correlation matrix shows (style corr_method), Pearson when not one of CORR_METHODS."""
+    m = ((spec or {}).get('style') or {}).get('corr_method')
+    return m if m in CORR_METHODS else 'pearson'
+
+
+def corr_matrix(frame, method='pearson'):
+    """The correlation coefficient between the columns (Pearson r, Spearman ρ or Kendall τ-b), like pandas and SciPy:
+    each pair of columns on the rows where both values are present, NaN when they share fewer than MIN_CORR_PAIRS.
+    With nothing missing, Pearson (and Spearman, Pearson of the ranks) by NumPy's BLAS version, much faster on
+    thousands of columns."""
+    method = method if method in CORR_METHODS else 'pearson'
     mat = _float_matrix(frame)
-    if np.isnan(mat).any():
-        return pd.DataFrame(mat).corr().to_numpy()
+    if method == 'kendall' or np.isnan(mat).any() or mat.shape[0] < MIN_CORR_PAIRS:
+        return pd.DataFrame(mat).corr(method=method, min_periods=MIN_CORR_PAIRS).to_numpy()
+    if method == 'spearman':
+        mat = pd.DataFrame(mat).rank().to_numpy()          # average ranks of tied values, as scipy.stats.spearmanr
     with np.errstate(divide='ignore', invalid='ignore'), warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)              # constant columns: r is NaN
         return np.atleast_2d(np.corrcoef(mat, rowvar=False))
@@ -1013,16 +1031,18 @@ def _label_matrix_axes(ax, xlabels, ylabels):
 
 def plot_corr(ax, d, ser, ycols):
     cols = corr_columns(d.df, ycols)
-    c = corr_matrix(d.df[cols])
+    method = corr_method(d.spec)
+    c = corr_matrix(d.df[cols], method)
     cmap = matplotlib.colormaps['RdBu_r' if not d.spec['style']['cmap_reverse'] else 'RdBu']
     m = ax.imshow(c, cmap=cmap, vmin=-1, vmax=1, interpolation=_matrix_interp(c))
     _label_matrix_axes(ax, cols, cols)
     if len(cols) <= 15:
         for i in range(len(cols)):
             for j in range(len(cols)):
-                ax.text(j, i, f'{c[i, j]:.2f}', ha='center', va='center', fontsize='x-small',
-                        color='white' if abs(c[i, j]) > 0.6 else 'black')
-    return m, d.lang['correlation']
+                v = c[i, j]
+                ax.text(j, i, f'{v:.2f}' if np.isfinite(v) else '—', ha='center', va='center', fontsize='x-small',
+                        color='white' if np.isfinite(v) and abs(v) > 0.6 else 'black')
+    return m, f'{d.lang["correlation"]} ({CORR_METHODS[method]})'
 
 
 def plot_contour(ax, d, ser, ycols):
@@ -2749,7 +2769,13 @@ def render(df, spec, fmt='png', dpi=None, overlay_data=None, extra_data=None, in
                     info['movables'] = [m for m in info['movables'] if m['id'].startswith('panel:') or m['id'] == 'suptitle']
                 info['face'] = mcolors.to_hex(fig.get_facecolor())
                 if spec['kind'] in catalog.THREE_D_KINDS:
-                    info['view3d'] = view3d(fig)
+                    # The rotating preview reads mplot3d's projection, partly private to Matplotlib: when a version
+                    # lacks a piece of it the page shows the static image (still exact) instead of failing to draw.
+                    try:
+                        info['view3d'] = view3d(fig)
+                    except Exception as exc:            # noqa: BLE001 — any change inside mplot3d
+                        info['view3d'] = None
+                        info['view3d_error'] = f'{exc.__class__.__name__}: {exc}'
     return buf.getvalue()
 
 
@@ -2771,6 +2797,15 @@ def _coords(*arrays):
     """Lists for JSON, with None where a value is missing (a break in a line)."""
     return [[None if not np.isfinite(v) else round(float(v), 6) for v in np.asarray(a, dtype=float).ravel()]
             for a in arrays]
+
+
+def _scaled_limits3d(ax):
+    """(xmin, xmax, ymin, ymax, zmin, zmax) of 3D axes through each axis' scale, from public calls only: what
+    Axes3D._get_scaled_limits gives in Matplotlib ≥ 3.11, which earlier versions (3.10 included) do not have."""
+    out = []
+    for axis, lims in ((ax.xaxis, ax.get_xlim3d()), (ax.yaxis, ax.get_ylim3d()), (ax.zaxis, ax.get_zlim3d())):
+        out.extend(axis.get_transform().transform(np.asarray(lims, dtype=float)))
+    return out
 
 
 def view3d(fig):
@@ -2882,7 +2917,7 @@ def view3d(fig):
                 'line': {'color': to_hex(a.line.get_color()), 'width': float(a.line.get_linewidth())},
             })
         out.append({
-            'limits': [round(float(v), 9) for v in ax._get_scaled_limits()],
+            'limits': [round(float(v), 9) for v in _scaled_limits3d(ax)],
             'box': [float(v) for v in ax._roll_to_vertical(ax._box_aspect)],
             'dist': float(ax._dist), 'focal': float(ax._focal_length) if np.isfinite(ax._focal_length) else None,
             'elev': float(ax.elev), 'azim': float(ax.azim), 'roll': float(ax.roll),

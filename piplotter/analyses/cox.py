@@ -102,9 +102,10 @@ def run(df, p, ctx):
     for k, name in enumerate(nice):
         r.value(f'HR ({name})', float(np.exp(b[k])), float(np.exp(b[k]) * se[k]), key=f'hr_{k}')
         r.value(f'p ({name})', float(table['p'].iloc[k]), key=f'p_{k}')
-    # Likelihood-ratio test of the whole model against no covariates.
-    null = PHReg(data['_t'].to_numpy(), np.zeros((len(data), 0)), status=data['_e'].to_numpy(), ties='efron')
-    ll0 = float(null.loglike(np.zeros(0)))
+    # Likelihood-ratio test of the whole model against no covariates: the partial log-likelihood of the same model
+    # (same subjects, censoring and Efron ties) with every coefficient at 0. A separate model with no columns is not
+    # used: statsmodels ≥ 0.14.6 with NumPy 2.3 fails on its empty design matrix.
+    ll0 = float(model.loglike(np.zeros(len(names))))
     lr = 2 * (float(fit.llf) - ll0)
     r.value(ctx.tr('likelihood-ratio χ²', 'χ² del rapporto di verosimiglianza'), lr, key='lr')
     r.value(ctx.tr('likelihood-ratio p', 'p del rapporto di verosimiglianza'), float(stats.chi2.sf(lr, len(names))),

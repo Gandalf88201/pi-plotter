@@ -237,6 +237,11 @@ class Context:
     def histogram(self, df, y):
         """(bin centres, heights) of column y as the figure draws it when the figure is a histogram of y — the same
         bins (shared by the file's Y columns) and counts or density —, else None."""
+        h = self._histogram(df, y)
+        return None if h is None else (0.5 * (h['edges'][1:] + h['edges'][:-1]), h['heights'])
+
+    def _histogram(self, df, y):
+        """The histogram of y as drawn: {'edges', 'heights' (counts or density), 'counts'}, or None."""
         spec = self.spec or {}
         ys = [c for c in spec.get('y') or [] if c in df.columns]
         if spec.get('kind') != 'hist' or y not in ys or spec.get('hue'):
@@ -247,19 +252,23 @@ class Context:
         every = np.concatenate([self.numeric(df, c).to_numpy(float) for c in ys])
         edges = np.histogram_bin_edges(every[np.isfinite(every)], bins=bins)
         v = self.numeric(df, y).to_numpy(float)
+        counts, _ = np.histogram(v[np.isfinite(v)], bins=edges)
         heights, _ = np.histogram(v[np.isfinite(v)], bins=edges, density=bool(st.get('density')))
-        return 0.5 * (edges[1:] + edges[:-1]), heights.astype(float)
+        return {'edges': edges, 'heights': heights.astype(float), 'counts': counts.astype(float)}
 
     def signal(self, df, x, y):
         """The curve an analysis of the figure works on: on a histogram of y, the histogram as drawn (bin centres
         and heights), so its results and the points clicked on the figure share the figure's axes; otherwise
         ctx.xy(df, x, y)."""
-        h = None if self.nested else self.histogram(df, y)
+        h = None if self.nested else self._histogram(df, y)
         if h is None:
             return self.xy(df, x, y)
-        self.binned = {'column': y, 'bins': h[0].size,
-                       'density': bool(((self.spec or {}).get('style') or {}).get('density'))}
-        return h
+        # The edges and counts too: an area of a histogram is Σ height × width of its bins (analyses/integrate.py),
+        # not the area under a line joining the bin centres, which leaves out half of each end bin.
+        self.binned = {'column': y, 'bins': h['heights'].size,
+                       'density': bool(((self.spec or {}).get('style') or {}).get('density')),
+                       'edges': h['edges'], 'counts': h['counts']}
+        return 0.5 * (h['edges'][1:] + h['edges'][:-1]), h['heights']
 
     def signal_names(self, x, y):
         """Column names for the curve signal() returned: on a histogram (values of y, count or density),

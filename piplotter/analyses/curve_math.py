@@ -35,7 +35,7 @@ SYMBOL = {'sub': '−', 'add': '+', 'mul': '×', 'div': '÷'}
 
 
 def run(df, p, ctx):
-    data = global_fit.curves(df, ctx)
+    data = global_fit.curves(df, ctx, 'none')        # arithmetic on the curves: σ never leaves a point out
     names = ', '.join(f'{i + 1} = {c["label"]}' for i, c in enumerate(data))
     if len(data) < 2:
         raise ValueError(ctx.tr('Two curves are needed: tick a second Y column or another file in the figure.',

@@ -1,3 +1,109 @@
+# π-plotter — next version (0.2.13, not released yet)
+
+**Fixes from the enhancement and validation plan of 20 December 2026: correlation figures, spectra with missing
+readings, kinetics with an exact law, areas of histograms, the meaning of the Y error in fits, batch columns, Cox
+regression, 3D previews, and old projects compared value by value.**
+*Italiano più sotto.*
+
+## What's fixed
+
+- **Correlation matrix drawn with the coefficient chosen.** The figure of *Correlation* recomputed Pearson's r whatever
+  was chosen: with x = 1…10 and y = 1…9 then 1000, Spearman and Kendall were 1 in the table and 0.53 in the figure. The
+  figure (and the interactive HTML) now draws the coefficient of the analysis, names it on the colour bar, keeps it in
+  the project, and offers it as *Coefficient* among the options of any correlation matrix. Pairs with fewer than 3
+  values in common are left empty (—) instead of 0.
+- **Power spectrum with missing readings.** Time and signal were filtered apart, so a signal with every other reading
+  missing kept a 0.01 s step instead of 0.02 s and gave 10 Hz for a 5 Hz sine. They are now kept in pairs: the result
+  says how many readings are missing and the sampling frequency of those left (50 Hz there, and 5 Hz found). Rows out of
+  order are sorted and repeated times averaged, both said; uneven times stop the analysis with where the gaps are, and a
+  new choice *Unevenly spaced times* resamples on the usual step or computes the Lomb–Scargle periodogram.
+- **Reaction kinetics with an exact law.** For C = 20 − 2t the zero-order fit has no residual, so no finite AIC, and
+  the recipe chose first order with a half-life of 24 615. An exact fit is now recognised and chosen (fewest parameters
+  first; others as simple and exact reported as ties): zero order, k = 2, t½ = 5, also with the clock started at 100.
+  An AIC of 0 is a score, no longer taken as missing.
+- **Area of a histogram.** *Integral & area* on a histogram joined the bin centres and left out half of each end bin:
+  a density histogram of ten bins gave 0.90. The area is now Σ height × width of the bins (a bin cut by the range counts
+  for its part inside), 1 for a density, with the number of values in the range. On a curve, a limit between two points
+  is interpolated: y = 1 from 0.5 to 4.5 gives 4, not 3.
+- **What the Y error means in a fit.** *Curve fitting* treated σ as the absolute uncertainty, *Global fit* as relative
+  weights, so one curve gave a slope error of 0.110 in one and 0.0087 in the other. Both now offer the same choice —
+  *absolute σ*, *relative weights*, *no weights* —, say it in the report and show the residual variance apart. With the
+  same choice they agree. Defaults keep each tool's numbers: absolute in *Curve fitting*; *absolute* for a new global
+  fit, while projects saved before keep the relative weights they had.
+- **An unused error column no longer removes points.** With weights off, a row with a missing Y error was still left
+  out of a global fit (9 points of 10). The weighting is now decided first: unweighted fits keep every x-y pair;
+  weighted fits leave out the rows with a missing, zero or negative σ and say how many.
+- **Batch: never the wrong sample.** When a file had no column for the chosen Y (sample2), the batch used its first Y
+  (sample1) and gave a plausible fit of the wrong sample. Such a file is now left out with the reason. Before running,
+  the files where a column of another name would be used are shown for confirmation; a file that draws a column of the
+  same name uses it, whatever its order; *Columns used in each file* says which column was used where.
+- **Batch of peak fits: every peak.** A new table *One row per peak* keeps centre, height, FWHM, area, area %, their
+  errors, shape and baseline of every peak of every file (peaks numbered within each file).
+- **Cox regression** built its null model with no columns, which fails with NumPy 2.3 and statsmodels ≥ 0.14.6. The
+  likelihood-ratio test now uses the model's own likelihood with every coefficient at 0 (same subjects, censoring and
+  ties), checked against an independent Efron computation.
+- **3D figures.** The rotating preview called a part of Matplotlib that 3.10 does not have; it now uses public calls,
+  and if the preview cannot be made the static image stays. Static 3D surfaces need Matplotlib 3.10 or later: the
+  declared minimum is now **3.10** (was 3.8, which could not draw them).
+- **Old projects compared value by value.** The projects saved by 0.2.3 and 0.2.4 are now checked against the arrays
+  those versions made, not checksums: every table is equal (largest relative deviation 0 on this machine), except the
+  batch of noise-free curves, which now reports its residual variance and no AIC/BIC for its exact fits (see above).
+  `tools/golden_projects.py compare` prints the deviations.
+- **Tests.** `tests/test_validation_plan.py` holds every case of the plan with its reference numbers.
+
+## Italiano
+
+**Correzioni dal piano di miglioramento e validazione del 20 dicembre 2026: grafici di correlazione, spettri con letture
+mancanti, cinetica con una legge esatta, aree di istogrammi, il significato dell’errore Y nei fit, colonne in serie,
+regressione di Cox, anteprime 3D e vecchi progetti confrontati valore per valore.**
+
+- **Matrice di correlazione disegnata con il coefficiente scelto.** Il grafico della *Correlazione* ricalcolava la r di
+  Pearson qualunque fosse la scelta: con x = 1…10 e y = 1…9 poi 1000, Spearman e Kendall valevano 1 nella tabella e 0,53
+  nel grafico. Ora il grafico (e l’HTML interattivo) disegna il coefficiente dell’analisi, lo indica sulla barra dei
+  colori, lo conserva nel progetto e lo offre come *Coefficiente* tra le opzioni di ogni matrice di correlazione. Le
+  coppie con meno di 3 valori in comune restano vuote (—) invece di 0.
+- **Spettro di potenza con letture mancanti.** Tempo e segnale erano filtrati separatamente, così un segnale con una
+  lettura su due mancante teneva un passo di 0,01 s invece di 0,02 s e dava 10 Hz per un seno a 5 Hz. Ora restano in
+  coppia: il risultato dice quante letture mancano e la frequenza di campionamento di quelle rimaste (lì 50 Hz, e 5 Hz
+  trovati). Righe fuori ordine vengono ordinate e tempi ripetuti mediati, dicendolo; tempi irregolari fermano l’analisi
+  indicando i buchi, e una nuova scelta *Tempi non equispaziati* ricampiona sul passo usuale o calcola il periodogramma
+  di Lomb–Scargle.
+- **Cinetica di reazione con una legge esatta.** Per C = 20 − 2t il fit di ordine zero non ha residui, quindi nessun AIC
+  finito, e la ricetta sceglieva il primo ordine con un tempo di dimezzamento di 24 615. Ora un fit esatto è riconosciuto
+  e scelto (prima quello con meno parametri; altri altrettanto semplici ed esatti indicati come pari): ordine zero,
+  k = 2, t½ = 5, anche con l’orologio partito da 100. Un AIC di 0 è un valore, non più preso per mancante.
+- **Area di un istogramma.** *Integrale e area* su un istogramma univa i centri degli intervalli e lasciava fuori metà di
+  ogni intervallo estremo: un istogramma di densità di dieci intervalli dava 0,90. Ora l’area è Σ altezza × larghezza
+  degli intervalli (uno tagliato dall’intervallo conta per la parte interna), 1 per una densità, con il numero di valori
+  nell’intervallo. Su una curva un limite tra due punti è interpolato: y = 1 da 0,5 a 4,5 dà 4, non 3.
+- **Che cosa significa l’errore Y in un fit.** Il *Fit di curve* trattava σ come incertezza assoluta, il *Fit globale*
+  come pesi relativi, così una curva dava un errore sulla pendenza di 0,110 nell’uno e 0,0087 nell’altro. Ora entrambi
+  offrono la stessa scelta — *σ assoluto*, *pesi relativi*, *nessun peso* —, la dicono nel riepilogo e mostrano a parte
+  la varianza dei residui. Con la stessa scelta coincidono. I valori predefiniti mantengono i numeri di ciascuno:
+  assoluto nel *Fit di curve*; *assoluto* per un nuovo fit globale, mentre i progetti salvati prima mantengono i pesi
+  relativi che avevano.
+- **Una colonna di errore non usata non toglie più punti.** Senza pesi, una riga con errore Y mancante era comunque
+  esclusa dal fit globale (9 punti su 10). Ora la pesatura è decisa prima: i fit non pesati tengono ogni coppia x-y; quelli
+  pesati escludono le righe con σ mancante, nullo o negativo e dicono quante.
+- **In serie: mai il campione sbagliato.** Quando un file non aveva una colonna per la Y scelta (sample2), la serie usava
+  la sua prima Y (sample1) e dava un fit plausibile del campione sbagliato. Ora quel file è escluso con il motivo. Prima di
+  eseguire vengono mostrati, da confermare, i file in cui verrebbe usata una colonna con un altro nome; un file che disegna
+  una colonna con lo stesso nome usa quella, in qualunque ordine; *Colonne usate in ogni file* dice quale colonna è stata
+  usata dove.
+- **Fit dei picchi in serie: ogni picco.** Una nuova tabella *Una riga per picco* conserva centro, altezza, FWHM, area,
+  area %, i loro errori, forma e linea di base di ogni picco di ogni file (picchi numerati in ogni file).
+- **Regressione di Cox:** costruiva il modello nullo senza colonne, che fallisce con NumPy 2.3 e statsmodels ≥ 0.14.6.
+  Il test del rapporto di verosimiglianza usa ora la verosimiglianza del modello stesso con tutti i coefficienti a 0
+  (stessi soggetti, censure e pareggi), verificata con un calcolo di Efron indipendente.
+- **Figure 3D.** L’anteprima rotante chiamava una parte di Matplotlib che la 3.10 non ha; ora usa chiamate pubbliche, e
+  se l’anteprima non si può fare resta l’immagine statica. Le superfici 3D statiche richiedono Matplotlib 3.10 o
+  successivo: il minimo dichiarato è ora **3.10** (era 3.8, che non poteva disegnarle).
+- **Vecchi progetti confrontati valore per valore.** I progetti salvati dalla 0.2.3 e dalla 0.2.4 sono ora confrontati
+  con le tabelle prodotte da quelle versioni, non con checksum: ogni tabella è uguale (deviazione relativa massima 0 su
+  questa macchina), tranne la serie di curve senza rumore, che ora riporta la varianza dei residui e nessun AIC/BIC per i
+  suoi fit esatti (vedi sopra). `tools/golden_projects.py compare` stampa le deviazioni.
+- **Test.** `tests/test_validation_plan.py` contiene ogni caso del piano con i suoi numeri di riferimento.
+
 # π-plotter 0.2.12
 
 **Fixes: script export, confidence bands, text encoding, density curves, the table editor; sturdier formulas, plugins and server.**

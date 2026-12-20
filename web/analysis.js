@@ -573,8 +573,20 @@ window.Analysis = (() => {
     btn.textContent = t('an.running');
     try {
       const s = state.spec;
-      const res = await api('/api/analyses/batch', { id: p.id, params, files, spec: specForServer(),
-        main: { x: s.x || null, y: [...(s.y || [])], yerr: s.yerr || null }, lang: state.lang });
+      const body = { id: p.id, params, files, spec: specForServer(),
+        main: { x: s.x || null, y: [...(s.y || [])], yerr: s.yerr || null }, lang: state.lang };
+      // First how each file's columns are found (nothing is run): a column taken by position under another name, or
+      // a file with no such column (left out), is shown and must be accepted before the batch runs.
+      const pre = await api('/api/analyses/batch', { ...body, preview: true });
+      if (pre.unsure) {
+        const lines = pre.mapping.rows.filter(r => r[4] !== r[3])          // [#, file, parameter, requested, used, how]
+          .slice(0, 12).map(r => `${r[1]}: ${r[2]} “${r[3]}” → “${r[4]}” (${r[5]})`);
+        const gone = (pre.failed || []).slice(0, 8).map(([n, m]) => `${n}: ${m}`);
+        const text = [t('an.batch_check'), ...lines, ...(gone.length ? ['', t('an.batch_left_out'), ...gone] : []), '',
+          t('an.batch_check_run')].join('\n');
+        if (!confirm(text)) return;
+      }
+      const res = await api('/api/analyses/batch', body);
       A.results[resultKey(p.id, res.analysed_dataset)] = res;
       renderResult(res);
       showResult(res);                       // the table of the files, plotted: first number against the file

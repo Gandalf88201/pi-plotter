@@ -1,0 +1,41 @@
+{
+ "file": {
+  "file": "file.csv",
+  "masked": []
+ },
+ "sample": {
+  "file": "sample.csv",
+  "masked": []
+ },
+ "blank": {
+  "file": "blank.csv",
+  "masked": []
+ },
+ "typed": {
+  "file": "typed.csv",
+  "masked": []
+ },
+ "edit": {
+  "file": "edit.csv",
+  "masked": [
+   2,
+   3
+  ]
+ },
+ "fit": {
+  "file": "fit.csv",
+  "masked": []
+ },
+ "fit_layer": {
+  "file": "fit_layer.csv",
+  "masked": []
+ },
+ "peaks": {
+  "file": "peaks.csv",
+  "masked": []
+ },
+ "batch": {
+  "file": "batch.csv",
+  "masked": []
+ }
+}

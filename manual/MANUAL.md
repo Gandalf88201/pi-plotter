@@ -301,7 +301,7 @@ Goal: fit a decay to the concentration of a reactant and obtain the lifetime wit
 
 ![The Curve fitting form](img/fit_form.png "The Curve fitting form: data, X, Y, error column used as weights, model, starting values, limits, error band and fit range.")
 
-3. Set **Y error (weights, optional)** to **Std. dev. (mM)**: points with a larger error then count less.
+3. Set **Y error (weights, optional)** to **Std. dev. (mM)**: points with a larger error then count less. **Meaning of the Y error** says what σ is: *known uncertainty of each point (absolute σ)* — the parameter errors follow σ (ten times larger σ, ten times larger errors); *relative weights only* — σ only weighs the points against each other and the errors are scaled by the scatter of the residuals (√χ²_red); *no weights* — the column is not used, and no point is left out for a missing or zero σ. With weights, points whose σ is missing, zero or negative are left out of the fit and counted in the result.
 4. Choose the **Model**: exponential (also double and stretched/KWW), power, Gaussian, Lorentzian, Voigt, logistic, Hill, Michaelis–Menten, Arrhenius, sine, polynomials — or write **your own formula** in x, for example `a*exp(-x/tau) + c`. Here: `y = A·exp(−x/τ) + C`.
 5. Optional: give **Starting values** (`tau=10, c=0`) and **Limits** (`a=0..inf, tau=1..100`) if the fit does not converge; choose the **Error band** (95 % confidence of the curve, prediction band, or none); restrict the range with **Fit from x =** and **Fit up to x =**.
 6. Press **Run analysis**.
@@ -310,7 +310,7 @@ Goal: fit a decay to the concentration of a reactant and obtain the lifetime wit
 
 How to read it:
 
-* **R², adjusted R², RMSE, χ²_red** tell how well the curve describes the data (χ²_red close to 1 means that the scatter agrees with the error bars you gave); **AIC** and **BIC** let you compare models — the lower, the better.
+* **R², adjusted R², RMSE, χ²_red** tell how well the curve describes the data (χ²_red close to 1 means that the scatter agrees with the error bars you gave; without weights the **residual variance s²** is given instead); **AIC** and **BIC** let you compare models — the lower, the better. When the curve goes through every point (an exact fit, as on calculated data), AIC and BIC are not defined and the result says so.
 * **Fitted parameters** lists value, standard error, 95 % confidence interval and relative error. Here τ comes out close to 14 min, the value used to generate the example.
 
 7. Press **Show on a copy of the figure** to draw the curve and its error band over your data.
@@ -326,7 +326,7 @@ When the figure holds **several curves** — more Y columns, or other files tick
 * **Shared parameters** — write their names, e.g. `tau`: they take **one value for all the curves** (one lifetime for decays measured at several temperatures), fitted to all the data together, so their error is smaller than from any single curve. The other parameters (here A and C) stay **each curve's own**.
 * A parameter can also be shared by **some curves only**: `tau[1,2], tau[3-5]` gives one τ to curves 1–2 and another to curves 3–5 (the numbers of the report table). **Fixed parameters** (`C=0`) are kept at that value for every curve.
 * **Constraints** tie a parameter to others: `A2 = 2*A1` (with the two-exponential model) makes A₂ twice A₁ on every curve; `A[2] = 2*A[1]` makes the A of curve 2 twice that of curve 1. Several are separated by `;`, and the right side may use numbers, + − × ÷, powers and exp, log, sqrt… A constrained parameter is **computed, not fitted** (it is not shared or fixed at the same time, and limits do not apply to it); its error in the report comes from the errors of the parameters it is made from (propagated through their covariance).
-* **Weights:** when every curve has a **Y error** column in the figure, its points count as 1/σ² and the result gives χ²_red; choose *none* to weigh all points the same.
+* **Meaning of the Y error:** when every curve has a **Y error** column in the figure, its points count as 1/σ², with the same three meanings as in *Curve fitting* (absolute σ, relative weights, no weights), so one curve fitted here and in *Curve fitting* with the same choice gives the same values and errors. Projects saved before 0.2.13 keep *relative weights*, which was the only behaviour then. When only some curves have a Y error, or with *no weights*, nothing is weighted and no point is left out for its σ.
 * Leave it **empty** for a **batch fit**: each curve fitted on its own, with the same numbers as *Curve fitting* would give one by one.
 * The **Fit report** table has **one row per curve**: file (and column), N, every parameter with its error, R² and RMSE. *Plot the result* draws a parameter against the curve number; the table exports like any data.
 * Every curve gets its fitted line on a copy of the figure, and the shared values are written in a box in the figure (option *Write the shared values in the figure*). Excluded points stay out of the fit.
@@ -335,15 +335,16 @@ When the figure holds **several curves** — more Y columns, or other files tick
 
 With **several files loaded**, the Analysis panel has a button **Run on all n files** next to *Run analysis*: the analysis runs, **with the settings in the form**, on every file in *Loaded files*, and gives **one table with one row per file** — e.g. τ ± σ(τ), R², RMSE of the same exponential fit on twenty measurements.
 
-* The columns **follow each file**: the X and Y chosen for the file on screen become each file's own X and Y (as the figure draws them), so files with different column names work together.
+* The columns **follow each file**: the X and Y chosen for the file on screen become each file's own X and Y (as the figure draws them), so files with different column names work together. A file that draws a column of the same name uses that one, whatever its order; otherwise the column in the same place (the second Y for the second Y). **Before running**, π-plotter shows the files where a column of another name would be used, and those with no such column: run only if that is right. A file with no column in that place is **left out with the reason**, never given another column (before 0.2.13 it got its first Y, so a fit could describe the wrong sample). The table **Columns used in each file** says, for every file, which column was asked for and which was used, and how.
 * **Choose the files** (under the buttons) lists the loaded files: untick the ones to leave out, and the button becomes **Run on the n chosen files**.
 * **Run on a folder…** runs it on every file of a folder you choose, **without loading them**: only the files with the same extension as the one on screen (hidden files and macOS `._` files left out), in the order of their names (`run 2` before `run 10`), each read with the columns of the figure. They are not added to *Loaded files*; the table remembers them, so a project saved afterwards contains them. This works with a single loaded file too.
 * A file where the analysis cannot run (too few points, a column missing) is listed under **Files where it failed**, with the reason; the others are still done.
 * The table opens as a **figure of its own** — the first number against the file number, with its error bars — and can be styled, exported and saved in a project like any data.
+* With **Peak fit**, the table **One row per peak** keeps every peak of every file with all its numbers — centre, height, FWHM, area, area %, their errors, shape and baseline. Peaks are numbered within each file, in order of position; a peak is not matched to another file's.
 
 ### 5.3 Reaction kinetics in one click
 
-The recipe **Reaction kinetics (order, k, t½)** fits zero-, first- and second-order laws to the same data, compares them with the AIC, and gives the best order, the rate constant *k* and the half-life with errors. Choose time as X, the concentration as Y (and its error column as *Error of y*) and press **Run analysis**.
+The recipe **Reaction kinetics (order, k, t½)** fits zero-, first- and second-order laws to the same data, compares them with the AIC, and gives the best order, the rate constant *k* and the half-life with errors. Choose time as X, the concentration as Y (and its error column as *Error of y*) and press **Run analysis**. When one law goes through every point (an exact fit, e.g. calculated data), it is chosen — the one with fewest parameters if more do — and any other as simple and exact is reported as a tie; AIC decides only between fits that leave residuals.
 
 ![Result of the Reaction kinetics recipe](img/recipe_kinetics_result.png "Reaction kinetics: the best law, k and t½ with errors, and a table comparing the three orders.")
 
@@ -407,7 +408,7 @@ The recipe **Peak fit (spectra, chromatograms)** finds the peaks and **fits them
 
 #### Step 4 — Integral
 
-**Integral & area** gives the area under the curve between two x values (**From x / To x**) and the cumulative integral, optionally above the same baseline.
+**Integral & area** gives the area under the curve between two x values (**From x / To x**) and the cumulative integral, optionally above the same baseline. When a limit falls between two points, the curve is interpolated there, so the area covers exactly the range asked for (the result says so). On a **histogram** the area is the sum of height × width of its bins — a bin cut by the range counts for the part inside — so a density histogram has area 1; the number of values in the range is given too.
 
 ### 5.5 IR peak assignment
 
@@ -521,11 +522,11 @@ The recipe **Relation between two variables** gives the correlation (Pearson and
 |---|---|
 | **Descriptive statistics** | N, mean, SD, SEM, confidence interval, median, quartiles, skewness, kurtosis; also split by a group column. |
 | **Normality tests & Q–Q plot** | Check whether a sample is compatible with a normal distribution (four tests and a Q–Q plot). |
-| **Correlation** | Correlation matrix (Pearson, Spearman, Kendall) with p-values and confidence intervals. |
+| **Correlation** | Correlation matrix (Pearson, Spearman, Kendall) with p-values and confidence intervals. Its figure shows the coefficient chosen (named on the colour bar; *Coefficient* among the options of a correlation matrix); pairs with fewer than 3 values in common are left empty (—), not 0. |
 | **Linear regression & ANOVA** | Ordinary least squares with one or more predictors or a formula such as `y ~ x + C(group)`; coefficients, p-values, R², AIC, ANOVA table and diagnostics. |
 | **Distribution fitting** | Maximum-likelihood fit of several distributions; the best one by AIC; histogram with the densities. |
 | **Smoothing & derivative** | Savitzky–Golay (with 1st / 2nd derivative), moving average or Gaussian filter. |
-| **Power spectrum** | Frequency content of an equally spaced signal (FFT or Welch) and its dominant frequencies. |
+| **Power spectrum** | Frequency content of an equally spaced signal (FFT or Welch) and its dominant frequencies. Time and signal are kept in pairs: a missing reading leaves out its time too, so the sampling frequency is that of the readings left (the result says how many are missing). Rows out of order are sorted and repeated times averaged, both said. Uneven times stop it with where the gaps are; choose *Unevenly spaced times*: resample on the usual step, or the Lomb–Scargle periodogram on the times as they are. |
 
 ### 5.8 Signal tools
 
@@ -674,6 +675,7 @@ The tool starts its own copy of π-plotter (with a temporary state folder, so yo
 
 | Version | Changes to the manual |
 |---|---|
+| next (0.2.13) | Meaning of the Y error in *Curve fitting* and *Global fit*; exact fits; batch: columns checked before running, *Columns used in each file*, *One row per peak*; kinetics with an exact law; integral of a histogram and range ends; correlation figure with the chosen coefficient; power spectrum with missing readings and uneven times (validation plan of 20 December 2026). |
 | 0.2.12 | No change to the manual: fixes (script export of contour, surface and long-line figures, confidence bands, text encoding, density curves, the table editor) and sturdier custom formulas and plugins; see the release notes. |
 | 0.2.11 | IR peak assignment: rotational lines of gas spectra grouped into bands (band resolution, band contour, lines per band), spikes left out and saturated bands marked, at most so many labels in the figure, written upwards (5.5). Peak finding: labels without room are left out, at most so many (5.4). arPLS and AsLS on long signals (5.4). |
 | 0.2.10 | Excluding a range of points at once — by row numbers, by X or Y values of the figure, or by a condition — with a preview of the rows it takes (2.3). |

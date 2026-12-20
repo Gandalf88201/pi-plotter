@@ -56,30 +56,71 @@ def _batch_numbers(res, limit=200):
     return dict(list(out.items())[:limit])
 
 
-def _follow_columns(params, given, main, f):
-    """Parameters of a batch for one file: a column chosen as the figure's X, one of its Y or its Y error becomes
-    the file's own (the same place in its list of Y); other values are kept."""
+def _follow_columns(params, given, main, f, columns=None):
+    """Parameters of a batch for one file, and how each column was found: (values, mapping, missing).
+
+    A column chosen as the figure's X, one of its Y or its Y error becomes the file's own: the same name when the file
+    draws it too (its columns may come in another order), else the file's column in the same place (X, the n-th Y, Y
+    error) — said in the mapping as "by position", since the name differs. A file with no column in that place is not
+    given another one: the column is missing and the file is left out with the reason (before 0.2.13 the file's first
+    Y was used, so a fit could describe the wrong sample). f['columns'] {requested: used} are mappings the user
+    approved; they win. Other names are used as they are. columns: the file's columns, to check every name used.
+    mapping: [{'parameter', 'requested', 'used', 'how'}], how one of 'same', 'position', 'approved', 'missing'."""
     mx, my, me, fy = main.get('x'), list(main.get('y') or []), main.get('yerr'), list(f.get('y') or [])
+    approved = {str(k): v for k, v in (f.get('columns') or {}).items() if isinstance(v, str) and v}
+    have = set(columns) if columns is not None else None
 
     def follow(v):
         if not isinstance(v, str) or not v:
-            return v
+            return v, None
+        if v in approved:
+            return approved[v], 'approved'
         if v == mx and f.get('x'):
-            return f['x']
+            return f['x'], 'same' if f['x'] == v else 'position'
         if v == me and f.get('yerr'):
-            return f['yerr']
-        if v in my and fy:
+            return f['yerr'], 'same' if f['yerr'] == v else 'position'
+        if v in my:
+            if v in fy:                                    # the file draws a column of that name: that one
+                return v, 'same'
             i = my.index(v)
-            return fy[i] if i < len(fy) else fy[0]
-        return v
-    out = dict(given)
+            if i < len(fy):
+                return fy[i], 'position'
+            return v, 'missing'                            # no column in that place: never another one
+        if v == me or (have is not None and v not in have):
+            return v, 'same' if have is not None and v in have else 'missing'
+        return v, 'same'
+    out, mapping = dict(given), []
     for prm in params:
         v = out.get(prm['id'])
         if prm['type'] == 'column':
-            out[prm['id']] = follow(v)
+            used, how = follow(v)
+            out[prm['id']] = used
+            if how:
+                mapping.append({'parameter': prm['id'], 'requested': v, 'used': used, 'how': how})
         elif prm['type'] == 'columns' and isinstance(v, list):
-            out[prm['id']] = list(dict.fromkeys(follow(c) for c in v))
-    return out
+            found = []
+            for c in v:
+                used, how = follow(c)
+                found.append(used)
+                if how:
+                    mapping.append({'parameter': prm['id'], 'requested': c, 'used': used, 'how': how})
+            out[prm['id']] = list(dict.fromkeys(found))
+    if have is not None:                                   # a name the file does not have is missing whatever its route
+        for m in mapping:
+            if m['how'] != 'missing' and m['used'] not in have:
+                m['how'] = 'missing'
+    missing = [m for m in mapping if m['how'] == 'missing']
+    return out, mapping, missing
+
+
+def _missing_reason(missing, f, tr):
+    """Why a file of a batch is left out: the columns it has no counterpart for."""
+    names = ', '.join(f'“{m["requested"]}”' for m in missing)
+    ys = ', '.join(f.get('y') or []) or '—'
+    return tr(f'No column for {names} in this file (its Y columns: {ys}); it is left out rather than given another '
+              'column.',
+              f'Nessuna colonna per {names} in questo file (le sue colonne Y: {ys}); è escluso invece di usarne '
+              'un’altra.')
 
 
 _NORMALISED_NOTE = {
@@ -279,7 +320,12 @@ class AnalysesArea:
             raise ApiError(tr(f'At most {MAX_BATCH_FILES} files in one batch.',
                               f'Al massimo {MAX_BATCH_FILES} file in una serie.'), 400, 'batch')
         params = body.get('params') or {}
+        preview = bool(body.get('preview'))         # only how the columns of each file are found, nothing is run
         name_col, rows, failed, refs, used = tr('file', 'file'), [], [], [], []
+        how_text = {'same': tr('same name', 'stesso nome'), 'position': tr('by position (other name)',
+                                                                         'per posizione (altro nome)'),
+                    'approved': tr('approved', 'approvata'), 'missing': tr('missing', 'manca')}
+        mapping_rows, peak_rows = [], []
         for k, f in enumerate(files, 1):
             name = str(f.get('name') or f'#{k}')
             fspec = {**spec, 'x': f.get('x') or None, 'y': list(f.get('y') or []), 'yerr': f.get('yerr') or None,
@@ -291,8 +337,14 @@ class AnalysesArea:
                 one = [{'name': ds['name'], 'df': df, 'x': fspec['x'],
                         'y': [c for c in fspec['y'] if c in df.columns], 'main': True,
                         'yerr': fspec['yerr'] if fspec['yerr'] in df.columns else None}]
-                _, _, res = pm.run(plugin['id'], df, _follow_columns(plugin['params'], params, main, f), lang, fspec,
-                                   files=one)
+                values, mapping, missing = _follow_columns(plugin['params'], params, main, f, df.columns)
+                mapping_rows.extend([k, name, m['parameter'], m['requested'], m['used'], how_text[m['how']]]
+                                    for m in mapping)
+                if missing:
+                    raise ApiError(_missing_reason(missing, f, tr), 422, 'column_missing')
+                if preview:
+                    continue
+                _, _, res = pm.run(plugin['id'], df, values, lang, fspec, files=one)
             except ImportError as exc:
                 raise ApiError(f'A module is missing: {exc}', 409, 'import_error')
             except ApiError as exc:
@@ -307,8 +359,24 @@ class AnalysesArea:
                         self.datasets.pop(temp, None)
             row = {'#': k, name_col: name, **_batch_numbers(res)}
             rows.append(row)
+            peaks = res.get('peaks')
+            if isinstance(peaks, list) and all(isinstance(pk, dict) for pk in peaks):
+                # Every peak of every file with all its numbers (centre, height, FWHM, area, area %, their errors):
+                # the row of the file keeps only a few. Peaks are numbered within each file, in order of position;
+                # no peak is matched to another file's.
+                extra = {tr('shape', 'forma'): res.get('shape'), tr('baseline', 'linea di base'): res.get('baseline_method')}
+                peak_rows.extend({'#': k, name_col: name, **{(tr('peak', 'picco') if c == '#' else c): v
+                                                             for c, v in pk.items()}, **extra} for pk in peaks)
             refs.extend(r for r in res.refs if r not in refs)
-            used.append({'source': ds['source'], 'name': name, 'x': fspec['x'], 'y': fspec['y'], 'yerr': fspec['yerr']})
+            used.append({'source': ds['source'], 'name': name, 'x': fspec['x'], 'y': fspec['y'], 'yerr': fspec['yerr'],
+                         **({'columns': f['columns']} if f.get('columns') else {})})
+        mapping_table = {'title': tr('Columns used in each file', 'Colonne usate in ogni file'),
+                         'columns': ['#', name_col, tr('parameter', 'parametro'), tr('requested', 'richiesta'),
+                                     tr('used', 'usata'), tr('how', 'come')], 'rows': mapping_rows}
+        if preview:
+            return {'mapping': mapping_table, 'failed': failed,
+                    'unsure': sum(1 for r in mapping_rows if r[5] == how_text['position']),
+                    'files': len(files)}
         if not rows:
             raise ApiError(tr('The analysis failed on every file: ', 'L’analisi non riesce su nessun file: ')
                            + '; '.join(f'{n}: {m}' for n, m in failed), 422, 'analysis')
@@ -323,6 +391,14 @@ class AnalysesArea:
         if failed:
             out['tables'].append({'title': tr('Files where it failed', 'File su cui non riesce'),
                                   'columns': [name_col, tr('reason', 'motivo')], 'rows': failed})
+        if peak_rows:
+            peaks = pd.DataFrame(peak_rows)
+            out['tables'].insert(1, {'title': tr('One row per peak (numbered within each file)',
+                                                 'Una riga per picco (numerati in ogni file)'),
+                                     'columns': [str(c) for c in peaks.columns],
+                                     'rows': [[_cell(v) for v in r] for r in peaks.itertuples(index=False, name=None)]})
+        if any(r[5] != how_text['same'] for r in mapping_rows):     # only when a file did not use the same name
+            out['tables'].append(mapping_table)
         source = {'batch': plugin['id'], 'params': params, 'main': main, 'files': used, 'spec': spec, 'lang': lang}
         out['source'], out['lineage'] = source, self.lineage_of(source)
         out['dataset'] = self._register(tidy(frame.copy()), tr(f'{title} · batch of {len(rows)} files',
