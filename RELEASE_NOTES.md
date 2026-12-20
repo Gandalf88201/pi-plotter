@@ -1,4 +1,4 @@
-# π-plotter — next version (0.2.13, not released yet)
+# π-plotter 0.2.13
 
 **Fixes from the enhancement and validation plan of 20 December 2026: correlation figures, spectra with missing
 readings, kinetics with an exact law, areas of histograms, the meaning of the Y error in fits, batch columns, Cox
@@ -57,6 +57,9 @@ regression, 3D previews, and old projects compared value by value.**
 - **Lomb–Scargle** is limited to 200 000 readings, and its frequencies to keep the computation to seconds (said in the
   result), since projects compute their analyses again when they open.
 - **Tests.** `tests/test_validation_plan.py` holds every case of the plan with its reference numbers.
+- **Version 0.2.13.** Projects keep the same format (version 1): those of 0.2.12 and earlier open as they are. Those
+  saved by 0.2.13 open in 0.2.12, which computes their analyses its own way (for example a global fit with absolute σ
+  there takes relative weights).
 
 ## Italiano
 
@@ -118,6 +121,9 @@ regressione di Cox, anteprime 3D e vecchi progetti confrontati valore per valore
 - **Lomb–Scargle** è limitato a 200 000 letture, e le sue frequenze in modo che il calcolo resti di pochi secondi (lo
   dice il risultato), perché i progetti ricalcolano le loro analisi quando si aprono.
 - **Test.** `tests/test_validation_plan.py` contiene ogni caso del piano con i suoi numeri di riferimento.
+- **Versione 0.2.13.** I progetti mantengono lo stesso formato (versione 1): quelli della 0.2.12 e precedenti si aprono
+  così come sono. Quelli salvati dalla 0.2.13 si aprono nella 0.2.12, che ne calcola le analisi a modo suo (per esempio
+  un fit globale con σ assoluto vi prende pesi relativi).
 
 # π-plotter 0.2.12
 
