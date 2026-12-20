@@ -61,9 +61,14 @@ def dump(checkout, version):
     print(f'{len(index)} data sets written to {target}')
 
 
-def differences(ref, got):
+RTOL, ATOL = 1e-9, 1e-12          # a number matches when |today − reference| ≤ ATOL + RTOL·|reference|
+
+
+def differences(ref, got, rtol=RTOL, atol=ATOL):
     """What changed between a reference table and today's: {'added', 'gone', 'rows', 'columns': {name: {'missing'
-    (entries missing in one and not the other), 'abs', 'rel' (largest deviations), 'text' (text cells that differ)}}}."""
+    (entries missing in one and not the other), 'abs', 'rel' (largest deviations; rel against max(|reference|, atol),
+    so a cell that is 0 in the reference and 1e-16 today is not a huge relative change), 'within' (every number within
+    atol + rtol·|reference|), 'text' (text cells that differ)}}}."""
     import numpy as np
     import pandas as pd
     out = {'added': [c for c in got.columns if c not in ref.columns],
@@ -81,12 +86,13 @@ def differences(ref, got):
             miss = int(np.sum(np.isnan(x) != np.isnan(y)))
             both = ~np.isnan(x) & ~np.isnan(y)
             d = np.abs(x[both] - y[both])
-            rel = d / np.maximum(np.abs(x[both]), 1e-300)
+            rel = d / np.maximum(np.abs(x[both]), atol)
             out['columns'][str(c)] = {'missing': miss, 'abs': float(d.max()) if d.size else 0.0,
-                                      'rel': float(rel[d > 0].max()) if np.any(d > 0) else 0.0, 'text': 0}
+                                      'rel': float(rel[d > 0].max()) if np.any(d > 0) else 0.0,
+                                      'within': bool(np.all(d <= atol + rtol * np.abs(x[both]))), 'text': 0}
         else:
             text = int(np.sum(a.astype(str).to_numpy() != b.astype(str).to_numpy()))
-            out['columns'][str(c)] = {'missing': 0, 'abs': 0.0, 'rel': 0.0, 'text': text}
+            out['columns'][str(c)] = {'missing': 0, 'abs': 0.0, 'rel': 0.0, 'within': True, 'text': text}
     return out
 
 

@@ -48,7 +48,14 @@ regression, 3D previews, and old projects compared value by value.**
 - **Old projects compared value by value.** The projects saved by 0.2.3 and 0.2.4 are now checked against the arrays
   those versions made, not checksums: every table is equal (largest relative deviation 0 on this machine), except the
   batch of noise-free curves, which now reports its residual variance and no AIC/BIC for its exact fits (see above).
-  `tools/golden_projects.py compare` prints the deviations.
+  `tools/golden_projects.py compare` prints the deviations. Numbers must agree within 10⁻¹² + 10⁻⁹·|x|, so last-digit
+  differences of another platform pass and real changes do not.
+- **Checked with the audit's library versions** (NumPy 2.3.5, pandas 2.2.3, SciPy 1.17.0, Matplotlib 3.10.8,
+  statsmodels 0.14.6; macOS): 0.2.12 shows the audit's 8 errors (Cox, 3D previews), this version passes every test and
+  every old table. The audit's 10 checksum differences of old projects did not occur on macOS: they come from its Linux
+  platform, and the new comparison is the check to run there. Clean installs on Windows and Linux remain to be tested.
+- **Lomb–Scargle** is limited to 200 000 readings, and its frequencies to keep the computation to seconds (said in the
+  result), since projects compute their analyses again when they open.
 - **Tests.** `tests/test_validation_plan.py` holds every case of the plan with its reference numbers.
 
 ## Italiano
@@ -101,7 +108,15 @@ regressione di Cox, anteprime 3D e vecchi progetti confrontati valore per valore
 - **Vecchi progetti confrontati valore per valore.** I progetti salvati dalla 0.2.3 e dalla 0.2.4 sono ora confrontati
   con le tabelle prodotte da quelle versioni, non con checksum: ogni tabella è uguale (deviazione relativa massima 0 su
   questa macchina), tranne la serie di curve senza rumore, che ora riporta la varianza dei residui e nessun AIC/BIC per i
-  suoi fit esatti (vedi sopra). `tools/golden_projects.py compare` stampa le deviazioni.
+  suoi fit esatti (vedi sopra). `tools/golden_projects.py compare` stampa le deviazioni. I numeri devono coincidere
+  entro 10⁻¹² + 10⁻⁹·|x|, così le differenze nell’ultima cifra di un’altra piattaforma passano e i cambiamenti veri no.
+- **Verificata con le versioni delle librerie della revisione** (NumPy 2.3.5, pandas 2.2.3, SciPy 1.17.0, Matplotlib
+  3.10.8, statsmodels 0.14.6; macOS): la 0.2.12 mostra gli 8 errori della revisione (Cox, anteprime 3D), questa versione
+  supera ogni test e ogni vecchia tabella. Le 10 differenze di checksum dei vecchi progetti non si sono verificate su
+  macOS: vengono dalla piattaforma Linux della revisione, e il nuovo confronto è il controllo da eseguire lì. Restano da
+  provare installazioni pulite su Windows e Linux.
+- **Lomb–Scargle** è limitato a 200 000 letture, e le sue frequenze in modo che il calcolo resti di pochi secondi (lo
+  dice il risultato), perché i progetti ricalcolano le loro analisi quando si aprono.
 - **Test.** `tests/test_validation_plan.py` contiene ogni caso del piano con i suoi numeri di riferimento.
 
 # π-plotter 0.2.12

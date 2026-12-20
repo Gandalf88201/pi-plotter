@@ -179,14 +179,14 @@ class TestService(unittest.TestCase):
         self.assertEqual(reads, [1])
 
     # Differences from the arrays of 0.2.3/0.2.4 that a later version made on purpose, with the reason: {data set:
-    # {'added': columns, 'gone': columns}}. Anything else must match within TOLERANCE.
+    # {'added': columns, 'gone': columns}}. Every other number must match within golden_projects.ATOL + RTOL·|x|
+    # (1e-12 + 1e-9·|x|): last-digit differences of another platform or BLAS pass, real changes do not.
     INTENDED = {
         # 0.2.13: an unweighted fit reports its residual variance apart from the parameter errors (plan C5); the batch
         # fits noise-free curves (RMSE 0), an exact fit, whose AIC and BIC are rounding noise and no longer reported
         # (plan C3).
         'batch': {'added': {'resid_var'}, 'gone': {'aic', 'bic'}},
     }
-    TOLERANCE = 1e-9            # largest relative deviation of a number (absolute below 1e-300)
 
     def test_projects_saved_by_earlier_versions_open_the_same(self):
         # tests/golden/projects: a project with every kind of source, saved by 0.2.3 and by 0.2.4, and every data set
@@ -219,7 +219,7 @@ class TestService(unittest.TestCase):
                         self.assertEqual(d['rows'][0], d['rows'][1])
                         for col, dev in d['columns'].items():
                             self.assertEqual((dev['missing'], dev['text']), (0, 0), col)
-                            self.assertLessEqual(dev['rel'], self.TOLERANCE, col)
+                            self.assertTrue(dev['within'], f'{col}: largest deviation {dev["abs"]:.3g} ({dev["rel"]:.3g} relative)')
 
     def test_lineage_with_names(self):
         # What the panel shows: the file's name and the analysis' name, also for each file of a batch.

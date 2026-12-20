@@ -112,6 +112,14 @@ class TestScientificCorrections(unittest.TestCase):
         self.assertAlmostEqual(res.get('f_peak'), 5.0, places=6)
         self.assertTrue(any('resampled' in s for s in res.texts))
 
+    def test_c2_lomb_scargle_stays_quick(self):
+        # Projects compute their analyses again when they open: a long uneven trace is refused, not hours of work.
+        t = np.arange(250_000) / 100.0
+        t[1000:] += 5.0                                                         # one gap
+        df = pd.DataFrame({'t': t, 's': np.sin(2 * np.pi * 5 * t)})
+        with self.assertRaisesRegex(ValueError, 'too long'):
+            self.run_('spectrum', df, {'x': 't', 'y': 's', 'uneven': 'lombscargle'})
+
     def test_c2_row_number_clock_with_a_sampling_frequency(self):
         t = np.arange(1000) / 100
         y = np.where(np.arange(1000) % 2, np.nan, np.sin(2 * np.pi * 5 * t))

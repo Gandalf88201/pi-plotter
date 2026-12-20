@@ -47,6 +47,7 @@ PLUGIN = {
     ],
 }
 
+LOMB_MAX_POINTS = 200_000
 LOMB_REF = ('Scargle, J. D. Studies in astronomical time series analysis. II. Statistical aspects of spectral analysis '
             'of unevenly spaced data. Astrophys. J. 263, 835–853 (1982). doi:10.1086/160554')
 
@@ -116,8 +117,22 @@ def run(df, p, ctx):
                                     '(interpola attraverso i buchi) o Lomb–Scargle (usa i tempi così come sono).'))
     fs = 1 / dt
     if method == 'lombscargle':
+        # Lomb–Scargle costs readings × frequencies: kept to about 5·10⁷ operations (seconds), since a project
+        # computes its analyses again when it opens. Longer signals are best resampled.
+        if y.size > LOMB_MAX_POINTS:
+            raise ValueError(ctx.tr(f'Lomb–Scargle on {y.size:,} readings would take too long (at most '
+                                    f'{LOMB_MAX_POINTS:,}): resample on the usual step instead.',
+                                    f'Lomb–Scargle su {y.size:,} letture richiederebbe troppo tempo (al massimo '
+                                    f'{LOMB_MAX_POINTS:,}): ricampiona invece sul passo usuale.'))
         span = t[-1] - t[0]
-        f = np.arange(1, int(5 * span * fs / 2) + 1) / (5 * span)          # 5× oversampled, up to the usual Nyquist
+        n_f = int(5 * span * fs / 2)                                        # 5× oversampled, up to the usual Nyquist
+        most = max(2000, int(5e7 / y.size))
+        f = np.arange(1, n_f + 1) / (5 * span) if n_f <= most else np.linspace(1 / (5 * span), fs / 2, most)
+        if n_f > most:
+            r.text(ctx.tr(f'Lomb–Scargle on {most:,} frequencies (of {n_f:,}) to keep it quick: resolution '
+                          f'{f[1] - f[0]:.3g} {unit}.',
+                          f'Lomb–Scargle su {most:,} frequenze (di {n_f:,}) per restare rapido: risoluzione '
+                          f'{f[1] - f[0]:.3g} {unit}.'))
         yd = signal.detrend(y, type=p['detrend']) if p['detrend'] == 'linear' else y - y.mean()
         pxx = signal.lombscargle(t, yd, 2 * np.pi * f)
         r.cite(LOMB_REF)
